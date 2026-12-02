@@ -1,0 +1,25 @@
+{
+  "name": "LOCKDOWN — Ironwood Penitentiary",
+  "short_name": "LOCKDOWN",
+  "description": "Top-down BO2-inspired prison survival zombies shooter with raycasted lighting and co-op.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080606",
+  "theme_color": "#080606",
+  "icons": [
+    {
+      "src": "/assets/lockdown/icons/pwa_icon_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/lockdown/icons/pwa_icon_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
