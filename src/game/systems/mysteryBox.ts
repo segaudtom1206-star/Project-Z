@@ -30,8 +30,9 @@ export interface MysteryBoxState {
 
 export type MysteryBoxEvent =
   | { type: 'ROLLED'; spotId: string; cost: number }
-  | { type: 'READY'; spotId: string; weaponId: WeaponId }
+  | { type: 'READY'; spotId: string; weaponId: WeaponId; isMonkeyBomb?: boolean }
   | { type: 'TAKEN'; spotId: string; weaponId: WeaponId }
+  | { type: 'MONKEY_TAKEN'; spotId: string }
   | { type: 'TEDDY'; spotId: string; refund: number }
   | { type: 'EXPIRED'; spotId: string };
 
@@ -144,9 +145,11 @@ export function getMysteryBoxPrompt(
   }
 
   if (spot.state === 'READY') {
-    const weaponName = spot.offeredWeaponId
-      ? WEAPONS[spot.offeredWeaponId].name
-      : 'MYSTERY WEAPON';
+    const weaponName = spot.offeredMonkeyBomb
+      ? 'MONKEY BOMBS (x3)'
+      : spot.offeredWeaponId
+        ? WEAPONS[spot.offeredWeaponId].name
+        : 'MYSTERY WEAPON';
     const remainingSec = Math.max(0, Math.ceil(spot.timer));
     const progress = Math.max(
       0,
@@ -155,10 +158,10 @@ export function getMysteryBoxPrompt(
     return {
       id: spot.id,
       label: `${weaponName} · ${remainingSec}s`,
-      actionText: `Take ${weaponName}`,
+      actionText: spot.offeredMonkeyBomb ? 'Equip Monkey Bombs [Q]' : `Take ${weaponName}`,
       cost: 0,
       canAfford: true,
-      accentColor: BOX_ACCENT_COLOR,
+      accentColor: spot.offeredMonkeyBomb ? '#f59e0b' : BOX_ACCENT_COLOR,
       keyHint: 'F / E',
       kind: 'MYSTERY_BOX',
       progress,
@@ -229,7 +232,8 @@ export function interactMysteryBox(
   points: number,
   loadout: readonly WeaponId[],
   fireSaleActive: boolean,
-  rng: () => number = Math.random
+  rng: () => number = Math.random,
+  canOfferMonkeyBomb = true
 ): { ok: true; event: MysteryBoxEvent } | { ok: false; message: string } {
   if (spot.lockedByBossId) {
     return {
@@ -253,6 +257,22 @@ export function interactMysteryBox(
   }
 
   if (spot.state === 'READY') {
+    if (spot.offeredMonkeyBomb) {
+      spot.state = 'IDLE';
+      spot.timer = 0;
+      spot.offeredWeaponId = null;
+      spot.displayWeaponId = null;
+      spot.offeredMonkeyBomb = false;
+      delete state.rollMetaBySpot[spot.id];
+      return {
+        ok: true,
+        event: {
+          type: 'MONKEY_TAKEN',
+          spotId: spot.id,
+        },
+      };
+    }
+
     if (!spot.offeredWeaponId) {
       spot.state = 'IDLE';
       spot.timer = 0;
@@ -268,6 +288,7 @@ export function interactMysteryBox(
     spot.timer = 0;
     spot.offeredWeaponId = null;
     spot.displayWeaponId = null;
+    spot.offeredMonkeyBomb = false;
     delete state.rollMetaBySpot[spot.id];
 
     return {
@@ -299,6 +320,7 @@ export function interactMysteryBox(
   const filteredPool = eligible.filter((id) => !loadout.includes(id));
   const pool = filteredPool.length > 0 ? filteredPool : eligible;
 
+  const rollMonkeyBomb = canOfferMonkeyBomb && rng() < 0.16;
   const offeredWeaponId = pickRandomWeapon(pool, rng);
   const displayWeaponId = pickRandomWeapon(eligible, rng);
 
@@ -312,6 +334,7 @@ export function interactMysteryBox(
   spot.timer = BOX_ROLL_DURATION_SEC;
   spot.offeredWeaponId = offeredWeaponId;
   spot.displayWeaponId = displayWeaponId;
+  spot.offeredMonkeyBomb = rollMonkeyBomb;
   state.rollMetaBySpot[spot.id] = {
     cycleTimer: BOX_DISPLAY_STEP_SEC,
     pendingTeddy,
@@ -363,6 +386,7 @@ export function updateMysteryBox(
           spot.timer = BOX_TEDDY_DURATION_SEC;
           spot.offeredWeaponId = null;
           spot.displayWeaponId = null;
+          spot.offeredMonkeyBomb = false;
           events.push({
             type: 'TEDDY',
             spotId: spot.id,
@@ -378,6 +402,7 @@ export function updateMysteryBox(
             type: 'READY',
             spotId: spot.id,
             weaponId,
+            isMonkeyBomb: Boolean(spot.offeredMonkeyBomb),
           });
         }
         delete state.rollMetaBySpot[spot.id];
@@ -394,6 +419,7 @@ export function updateMysteryBox(
         spot.timer = 0;
         spot.offeredWeaponId = null;
         spot.displayWeaponId = null;
+        spot.offeredMonkeyBomb = false;
         events.push({
           type: 'EXPIRED',
           spotId: spot.id,
@@ -409,6 +435,7 @@ export function updateMysteryBox(
       spot.timer = 0;
       spot.offeredWeaponId = null;
       spot.displayWeaponId = null;
+      spot.offeredMonkeyBomb = false;
 
       const others = state.spots.filter((candidate) => candidate.id !== spot.id);
       if (others.length > 0) {

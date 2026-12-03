@@ -433,6 +433,61 @@ function drawBurningOverlayComic(ctx: CanvasRenderingContext2D, z: Zombie, timeN
   ctx.restore();
 }
 
+/** Renders Cryo Freeze frost crystals, Brain Rot lime ally halo, and Electric Stun sparks on a zombie. */
+function drawElementalStatusOverlayComic(
+  ctx: CanvasRenderingContext2D,
+  z: Zombie,
+  timeNow: number
+): void {
+  const r = z.radius;
+  if (z.turnedTimer && z.turnedTimer > 0) {
+    // Brain Rot allied aura ring
+    ctx.save();
+    ctx.strokeStyle = '#84cc16';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([5, 4]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r + 5.5 + Math.sin(timeNow * 8) * 1.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+  if (z.frozenTimer && z.frozenTimer > 0) {
+    // Cryo Freeze icy frost shell
+    ctx.save();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.34)';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.92, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#bae6fd';
+    ctx.lineWidth = 1.6;
+    for (let k = 0; k < 3; k++) {
+      const a = k * 2.1 + (z.id % 5);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (r * 0.3), Math.sin(a) * (r * 0.3));
+      ctx.lineTo(Math.cos(a) * (r * 1.05), Math.sin(a) * (r * 1.05));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  if (z.electricStunTimer && z.electricStunTimer > 0) {
+    // Dead Wire / Electric Cherry crackling cyan arcs
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 1.8;
+    for (let k = 0; k < 2; k++) {
+      const a0 = timeNow * 14 + z.id + k * 3.1;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a0) * (r * 0.7), Math.sin(a0) * (r * 0.7));
+      ctx.lineTo(Math.cos(a0 + 0.6) * (r * 1.25), Math.sin(a0 + 0.6) * (r * 1.25));
+      ctx.lineTo(Math.cos(a0 + 1.2) * (r * 0.8), Math.sin(a0 + 1.2) * (r * 0.8));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
 /** Renders a fierce quadruped Hellhound with charred coat, orange-red fire veins, and glowing aura. */
 function drawHellhoundComic(
   ctx: CanvasRenderingContext2D,
@@ -1048,27 +1103,30 @@ export function renderZombiesComic(
 
     if (isBoss) {
       drawWardenComic(ctx, z, comic, timeNow);
-      if (z.isBurning) {
+      if (z.isBurning || (z.burnTimer && z.burnTimer > 0)) {
         drawBurningOverlayComic(ctx, z, timeNow);
       }
+      drawElementalStatusOverlayComic(ctx, z, timeNow);
       ctx.restore();
       continue;
     }
 
     if (z.archetype === 'HELLHOUND') {
       drawHellhoundComic(ctx, z, comic, timeNow);
-      if (z.isBurning) {
+      if (z.isBurning || (z.burnTimer && z.burnTimer > 0)) {
         drawBurningOverlayComic(ctx, z, timeNow);
       }
+      drawElementalStatusOverlayComic(ctx, z, timeNow);
       ctx.restore();
       continue;
     }
 
     if (z.isCrawler) {
       drawCrawlerZombieComic(ctx, z, comic);
-      if (z.isBurning) {
+      if (z.isBurning || (z.burnTimer && z.burnTimer > 0)) {
         drawBurningOverlayComic(ctx, z, timeNow);
       }
+      drawElementalStatusOverlayComic(ctx, z, timeNow);
       ctx.restore();
       continue;
     }
@@ -1228,9 +1286,10 @@ export function renderZombiesComic(
       ctx.stroke();
     }
 
-    if (z.isBurning) {
+    if (z.isBurning || (z.burnTimer && z.burnTimer > 0)) {
       drawBurningOverlayComic(ctx, z, timeNow);
     }
+    drawElementalStatusOverlayComic(ctx, z, timeNow);
 
     ctx.restore();
   }
@@ -1242,21 +1301,26 @@ export function renderZombieEyeGlintsComic(
   zombies: readonly Zombie[],
   playerX: number,
   playerY: number,
-  vp: RenderViewport
+  vp: RenderViewport,
+  brownoutIntensity = 0
 ): void {
+  const bBoost = Math.max(0, Math.min(1, brownoutIntensity));
   for (let i = 0; i < zombies.length; i++) {
     const z = zombies[i];
     if (!isVisibleInViewport(z.x, z.y, z.radius + 24, vp)) continue;
 
     const isBoss = z.archetype === 'WARDEN' || z.archetype === 'ELECTRO_WARDEN';
     const isHound = z.archetype === 'HELLHOUND';
-    const maxRange = isBoss ? 860 : isHound ? 540 : 460;
+    const isTurned = Boolean(z.turnedTimer && z.turnedTimer > 0);
+    const baseRange = isBoss ? 860 : isHound ? 540 : 460;
+    const maxRange = baseRange + bBoost * 390;
     const dist = Math.hypot(z.x - playerX, z.y - playerY);
     if (dist > maxRange) continue;
 
-    const alpha = isBoss
+    const baseAlpha = isBoss
       ? Math.max(0.55, Math.min(1.0, (maxRange - dist) / 420))
       : Math.max(0, Math.min(isHound ? 0.96 : 0.85, (maxRange - dist) / 360));
+    const alpha = Math.min(1.0, baseAlpha + bBoost * 0.42);
     ctx.save();
     ctx.translate(z.x, z.y);
     ctx.rotate(z.angle);
@@ -1320,23 +1384,27 @@ export function renderZombieEyeGlintsComic(
 
     const ex = isHound ? z.radius * 0.72 : z.isCrawler ? z.radius * 0.56 : z.radius * 0.53;
     const eyOffset = isHound ? 2.8 : 2.5;
-    const glowRadius = isHound ? 4.4 : 3.3;
+    const glowRadius = (isHound ? 4.4 : 3.3) + bBoost * 1.4;
 
-    const glowColor = isHound
+    const glowColor = isTurned
+      ? `rgba(132, 204, 22, ${alpha * 0.92})`
+      : isHound
       ? `rgba(255, 82, 24, ${alpha * 0.86})`
       : z.archetype === 'BRUTE'
       ? `rgba(255, 118, 42, ${alpha * 0.65})`
       : z.archetype === 'RUNNER'
       ? `rgba(248, 48, 48, ${alpha * 0.72})`
-      : `rgba(234, 186, 72, ${alpha * 0.55})`;
+      : `rgba(234, 186, 72, ${alpha * 0.65})`;
 
-    const coreColor = isHound
+    const coreColor = isTurned
+      ? `rgba(217, 249, 157, ${alpha})`
+      : isHound
       ? `rgba(255, 238, 160, ${alpha})`
       : z.archetype === 'BRUTE'
       ? `rgba(255, 224, 168, ${alpha})`
       : z.archetype === 'RUNNER'
       ? `rgba(255, 198, 198, ${alpha})`
-      : `rgba(255, 240, 180, ${alpha * 0.88})`;
+      : `rgba(255, 240, 180, ${alpha * 0.92})`;
 
     // Soft additive eye halo
     ctx.fillStyle = glowColor;

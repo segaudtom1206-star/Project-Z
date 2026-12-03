@@ -3,16 +3,21 @@ import type {
   CoOpLobbyState,
   ControlAction,
   ElectricTrapEntity,
+  ElementalAmmoMod,
   EscapeQuestStage,
+  ExplosiveBarrelEntity,
   ExtractionBeaconEntity,
   GamePhase,
+  MonkeyBombEntity,
   MysteryBoxSpot,
+  NapalmPoolEntity,
   NearbyCratePrompt,
   PackAPunchMachineEntity,
   PerkId,
   PowerUpKind,
   RoundAnimPhase,
   SignalRelayEntity,
+  TacticalPingEntity,
   WaveType,
   WeaponId,
   WeaponRuntimeState,
@@ -86,6 +91,8 @@ export interface CoOpInputPacket {
   sprinting: boolean;
   grenadeCooking: boolean;
   actions: ControlAction[];
+  pingWorldX?: number;
+  pingWorldY?: number;
 }
 
 export interface CoOpSerializedPlayer {
@@ -111,7 +118,10 @@ export interface CoOpSerializedPlayer {
   reloading: boolean;
   reloadProgress: number;
   activePerks: PerkId[];
+  maxPerkSlots?: number;
   grenades: number;
+  monkeyBombs?: number;
+  monkeyBombsUnlocked?: boolean;
   stamina: number;
   isSprinting: boolean;
   isDowned: boolean;
@@ -151,6 +161,10 @@ export interface CoOpSerializedZombie {
   helmetBroken?: boolean;
   slamWindup?: number;
   isKeykeeper?: boolean;
+  frozenTimer?: number;
+  turnedTimer?: number;
+  electricStunTimer?: number;
+  burnTimer?: number;
 }
 
 export interface CoOpWorldSnapshot {
@@ -180,6 +194,7 @@ export interface CoOpWorldSnapshot {
   activeBoxSpotId: string;
   boxState: MysteryBoxSpot['state'];
   boxDisplayWeaponId: WeaponId | null;
+  boxOfferedMonkeyBomb?: boolean;
   papState: PackAPunchMachineEntity['state'];
   papWeaponId: WeaponId | null;
   lockedPerkIds: Array<[string, number | null]>;
@@ -198,6 +213,11 @@ export interface CoOpWorldSnapshot {
   }>;
   bossProjectiles: Array<{ id: number; x: number; y: number; radius: number; color: string }>;
   grenades: Array<{ id: number; x: number; y: number; z: number; rotation: number }>;
+  explosiveBarrels?: Array<{ id: string; state: ExplosiveBarrelEntity['state']; hp: number; fuseTimer: number }>;
+  napalmPools?: NapalmPoolEntity[];
+  monkeyBombs?: MonkeyBombEntity[];
+  pings?: TacticalPingEntity[];
+  brownout?: { active: boolean; remaining: number; intensity: number; warning: boolean; warningTimer: number };
   escapeQuest: {
     stage: EscapeQuestStage;
     overrideActivated: boolean;
@@ -235,7 +255,19 @@ export type CoOpAudioCue =
   | 'CHOPPER_ARRIVE'
   | 'VICTORY'
   | 'GAME_OVER'
-  | 'REVIVE';
+  | 'REVIVE'
+  | 'TACTICAL_PING'
+  | 'BARREL_EXPLODE'
+  | 'ELECTRIC_CHERRY'
+  | 'PHD_BOOM'
+  | 'ELEMENTAL_PROC'
+  | 'BROWNOUT_WARN'
+  | 'BROWNOUT_START'
+  | 'BROWNOUT_END'
+  | 'MONKEY_THROW'
+  | 'MONKEY_LAND'
+  | 'MONKEY_SCREAM'
+  | 'MONKEY_EXPLODE';
 
 export type CoOpNetEvent =
   | {
@@ -277,6 +309,15 @@ export type CoOpNetEvent =
       x?: number;
       y?: number;
       extra?: string;
+    }
+  | {
+      type: 'FX_ELEMENTAL';
+      kind: ElementalAmmoMod | 'ELECTRIC_CHERRY' | 'PHD_FLOPPER';
+      x: number;
+      y: number;
+      radius: number;
+      color: string;
+      arcs?: Array<{ x0: number; y0: number; x1: number; y1: number }>;
     }
   | {
       type: 'MATCH_START';

@@ -1,6 +1,7 @@
 import {
   AudioMixerSettings,
   BarricadeAudioKind,
+  ElementalAmmoMod,
   PackAPunchAudioPhase,
   PerkId,
   PowerUpKind,
@@ -42,6 +43,21 @@ const BO2_SINGLE_CLIPS = {
   perkJingleSpeedCola: '/audio/bo2/perks/jingle_speed_cola.mp3',
   perkJingleDoubleTap: '/audio/bo2/perks/jingle_double_tap.mp3',
   perkJingleStaminUp: '/audio/bo2/perks/jingle_stamin_up.mp3',
+  perkJingleElectricCherry: '/assets/aistudio/Electric_Cherry_Perk-A-Cola_Jingle_544b0f53.mp3',
+  perkJinglePhdFlopper: '/assets/aistudio/PHD_Flopper_Jingle__HD__73257674.mp3',
+
+  tacticalPing: '/assets/aistudio/Retro_Ping_Sound_Effect_Classic_8-Bit_Tech_Beep_Download_8e7e2228.mp3',
+  energyBuildUp: '/assets/aistudio/Pulsing_Energy_Source_Build_Up_Sound_Effect_c8672d70.mp3',
+  energyPulsing: '/assets/aistudio/Energy_Source_Pulsing_Sound_Effect_eba0852c.mp3',
+  energyHum: '/assets/aistudio/Energy_Hum_Sound_Effect_f356c76a.mp3',
+  generatorHum: '/assets/aistudio/Sound_effect_of_a_GENERATOR_HUM_00_da3a310c.mp3',
+
+  monkeyRatchet: '/assets/aistudio/Monkey_ratchet_aeb26880.wav',
+  monkeyCymbalMono: '/assets/aistudio/Monkey_cymbal_mono_13587342.wav',
+  monkeyCymbalStereo: '/assets/aistudio/Monkey_cymbal_stereo_c32a0462.wav',
+  monkeyDubstep: '/assets/aistudio/wpn_dubstep_monkey_00_bb5ef364.wav',
+  monkeyScream: '/assets/aistudio/monkey_scream_vox_00_edb380d9.wav',
+  monkeyScreamUpgraded: '/assets/aistudio/monkey_scream_vox_00_upgraded_aa2ac7e3.wav',
 
   an94Shot: '/assets/aistudio/wpn_an94_shot_plr.LN65.pc.snd_cfc4316f.mp3',
   hamrShot: '/assets/aistudio/wpn_hamr_shot_plr.LN65.pc.snd_8b92f9e7.mp3',
@@ -265,6 +281,81 @@ const BO2_POOL_CLIPS = {
     '/audio/bo2/zombies/elec_01.mp3',
     '/audio/bo2/zombies/elec_02.mp3',
   ],
+  customExplosion: [
+    '/assets/aistudio/explosion_01_52783277.wav',
+    '/assets/aistudio/explosion_02_018d6dea.wav',
+    '/assets/aistudio/explosion_03_76e43ed6.wav',
+    '/assets/aistudio/explosion_04_93bfb61c.wav',
+    '/assets/aistudio/explosion_05_0d272df5.wav',
+    '/assets/aistudio/explosion_06_0e4eb785.wav',
+  ],
+  monkeySong: [
+    '/assets/aistudio/Monkey_song_00_92310eba.wav',
+    '/assets/aistudio/Monkey_song_01_f6962c7a.wav',
+    '/assets/aistudio/Monkey_song_02_dd61dc31.wav',
+  ],
+  monkeyLand: [
+    '/assets/aistudio/land_00_1ef2b8d2.wav',
+    '/assets/aistudio/land_01_eae50561.wav',
+    '/assets/aistudio/land_02_161cd467.wav',
+    '/assets/aistudio/land_03_c43efdbc.wav',
+  ],
+  monkeyThrow: [
+    '/assets/aistudio/throw_00_13ffbbee.wav',
+    '/assets/aistudio/throw_01_b3e55d23.wav',
+    '/assets/aistudio/throw_02_b2fec6aa.wav',
+    '/assets/aistudio/throw_03_feeceadd.wav',
+  ],
+  monkeyThrowUpgraded: [
+    '/assets/aistudio/throw_00_upgraded_44e9d7a5.wav',
+    '/assets/aistudio/throw_01_upgraded_eedfd373.wav',
+    '/assets/aistudio/throw_02_upgraded_51b2475f.wav',
+    '/assets/aistudio/throw_03_upgraded_48e23886.wav',
+  ],
+  monkeyRaiseVox: [
+    '/assets/aistudio/raise_vox_00_2bf51a35.wav',
+    '/assets/aistudio/raise_vox_01_a69ae1fa.wav',
+    '/assets/aistudio/raise_vox_02_ee8467af.wav',
+    '/assets/aistudio/raise_vox_03_cb150e11.wav',
+    '/assets/aistudio/raise_vox_04_6f03a8e1.wav',
+    '/assets/aistudio/raise_vox_05_744b5a04.wav',
+    '/assets/aistudio/raise_vox_06_26ca0806.wav',
+    '/assets/aistudio/raise_vox_07_6b714add.wav',
+    '/assets/aistudio/raise_vox_08_71d272ce.wav',
+    '/assets/aistudio/raise_vox_09_fe16d51a.wav',
+    '/assets/aistudio/raise_vox_10_9d54e7a0.wav',
+    '/assets/aistudio/raise_vox_11_a96bb288.wav',
+  ],
+  monkeyRaiseVoxUpgraded: [
+    '/assets/aistudio/raise_vox_00_upgraded_192f6ab0.wav',
+    '/assets/aistudio/raise_vox_01_upgraded_dfe99cd4.wav',
+    '/assets/aistudio/raise_vox_02_upgraded_d5c7d4c2.wav',
+    '/assets/aistudio/raise_vox_03_upgraded_d5fb8ea1.wav',
+    '/assets/aistudio/raise_vox_04_upgraded_7323a2cf.wav',
+    '/assets/aistudio/raise_vox_05_upgraded_bcefd80c.wav',
+  ],
+  monkeyExplodeVox: [
+    '/assets/aistudio/explode_vox_00_ea9d971b.wav',
+    '/assets/aistudio/explode_vox_01_f18b5e0b.wav',
+    '/assets/aistudio/explode_vox_02_698344cf.wav',
+    '/assets/aistudio/explode_vox_03_94f6cf27.wav',
+    '/assets/aistudio/explode_vox_04_00ce9231.wav',
+    '/assets/aistudio/explode_vox_05_90905bc9.wav',
+    '/assets/aistudio/explode_vox_06_02ab5d5b.wav',
+    '/assets/aistudio/explode_vox_07_73054a76.wav',
+    '/assets/aistudio/explode_vox_08_6cbaa944.wav',
+    '/assets/aistudio/explode_vox_09_d4f83392.wav',
+    '/assets/aistudio/explode_vox_10_a5eeca62.wav',
+    '/assets/aistudio/explode_vox_11_8627dab7.wav',
+  ],
+  monkeyExplodeVoxUpgraded: [
+    '/assets/aistudio/explode_vox_00_upgraded_80231bd9.wav',
+    '/assets/aistudio/explode_vox_01_upgraded_44234571.wav',
+    '/assets/aistudio/explode_vox_02_upgraded_5b4237b0.wav',
+    '/assets/aistudio/explode_vox_03_upgraded_41312866.wav',
+    '/assets/aistudio/explode_vox_04_upgraded_634a92a8.wav',
+    '/assets/aistudio/explode_vox_05_upgraded_7c44399b.wav',
+  ],
 } as const;
 
 type PoolClipKey = keyof typeof BO2_POOL_CLIPS;
@@ -372,6 +463,11 @@ export class HorrorAudio {
   private trapPanner: StereoPannerNode | null = null;
   private trapOcclFilter: BiquadFilterNode | null = null;
   private trapSparkTimer = 0;
+
+  // Active Brownout & Monkey Bomb loops
+  private brownoutLoopSrc: AudioBufferSourceNode | null = null;
+  private brownoutLoopGain: GainNode | null = null;
+  private activeMonkeySongs = new Map<number, AudioBufferSourceNode[]>();
 
   constructor() {
     this.loadMixerSettings();
@@ -653,6 +749,8 @@ export class HorrorAudio {
     this.clearAmbienceFade();
     this.stopActiveRoundAudio();
     this.stopElectricTrapAudio();
+    this.setBrownoutLoop(false);
+    this.stopAllMonkeyAudio();
     this.ambienceSourceNode = null;
     this.ambienceBoostGain = null;
     if (this.menuAudio) {
@@ -791,6 +889,11 @@ export class HorrorAudio {
       'heartbeat',
       'gameover',
       'laughter',
+      'tacticalPing',
+      'energyBuildUp',
+      'energyPulsing',
+      'energyHum',
+      'generatorHum',
     ];
 
     const criticalPools: PoolClipKey[] = [
@@ -811,6 +914,7 @@ export class HorrorAudio {
       'zmbSwing',
       'zmbSwipe',
       'plrHurt',
+      'customExplosion',
     ];
 
     this.criticalDecodePromise = Promise.allSettled([
@@ -827,6 +931,14 @@ export class HorrorAudio {
         'perkJingleSpeedCola',
         'perkJingleDoubleTap',
         'perkJingleStaminUp',
+        'perkJingleElectricCherry',
+        'perkJinglePhdFlopper',
+        'monkeyRatchet',
+        'monkeyCymbalMono',
+        'monkeyCymbalStereo',
+        'monkeyDubstep',
+        'monkeyScream',
+        'monkeyScreamUpgraded',
         'voxDogStart',
         'voxFireSale',
         'voxMagicBox',
@@ -848,6 +960,14 @@ export class HorrorAudio {
         'bodyfall',
         'metalStress',
         'distantScream',
+        'monkeySong',
+        'monkeyLand',
+        'monkeyThrow',
+        'monkeyThrowUpgraded',
+        'monkeyRaiseVox',
+        'monkeyRaiseVoxUpgraded',
+        'monkeyExplodeVox',
+        'monkeyExplodeVoxUpgraded',
       ];
       void Promise.allSettled([
         ...secondarySingles.map((k) => loadSingle(k)),
@@ -1028,6 +1148,7 @@ export class HorrorAudio {
     this.paused = paused;
     if (paused) {
       this.stopElectricTrapAudio();
+      this.setBrownoutLoop(false);
     }
     if (this.ctx && this.activeRoundGain) {
       this.activeRoundGain.gain.setTargetAtTime(paused ? 0.18 : 0.92, this.ctx.currentTime, 0.12);
@@ -2290,6 +2411,8 @@ export class HorrorAudio {
       SPEED_COLA: 'perkJingleSpeedCola',
       DOUBLE_TAP: 'perkJingleDoubleTap',
       STAMIN_UP: 'perkJingleStaminUp',
+      ELECTRIC_CHERRY: 'perkJingleElectricCherry',
+      PHD_FLOPPER: 'perkJinglePhdFlopper',
     };
     const key = jingleKeyMap[perkId];
     this.stopActivePerkJingle();
@@ -2377,6 +2500,11 @@ export class HorrorAudio {
       const vox = this.singleBuffers.get('voxFireSale');
       if (stinger) this.playBuffer(stinger, 'music', { gain: 0.66, reverbSend: 0.34, delaySec: 0.06, is2D: true });
       if (vox) this.playBuffer(vox, 'vox', { gain: 0.92, reverbSend: 0.42, delaySec: 0.16, is2D: true });
+    } else if (kind === 'EMPTY_PERK_BOTTLE') {
+      const open = this.singleBuffers.get('perkOpen');
+      const stinger = this.singleBuffers.get('raygunStinger');
+      if (open) this.playBuffer(open, 'sfx', { gain: 0.72, reverbSend: 0.28, is2D: true });
+      if (stinger) this.playBuffer(stinger, 'music', { gain: 0.7, reverbSend: 0.4, delaySec: 0.08, is2D: true });
     }
   }
 
@@ -4399,5 +4527,278 @@ export class HorrorAudio {
         osc.stop(noteStart + chord.dur + 0.05);
       });
     });
+  }
+
+  /** Crisp retro tactical ping beep (local + co-op synced) */
+  public playTacticalPing(pos?: SpatialAudioPos): void {
+    const cached = this.singleBuffers.get('tacticalPing');
+    if (cached) {
+      this.playBuffer(cached, 'sfx', {
+        pos,
+        gain: 0.56,
+        maxDist: 1600,
+        reverbSend: 0.22,
+        is2D: !pos,
+      });
+      return;
+    }
+    void this.loadSingleClipNow('tacticalPing').then((buf) => {
+      if (buf) {
+        this.playBuffer(buf, 'sfx', { pos, gain: 0.56, maxDist: 1600, reverbSend: 0.22, is2D: !pos });
+      }
+    });
+  }
+
+  /** Heavy explosion pool for Red Fuel Barrels, PhD Flopper dives, and Monkey Bomb blasts */
+  public playCustomExplosion(pos?: SpatialAudioPos, gainScale = 1.0): void {
+    const src = this.playPool('customExplosion', 'sfx', {
+      pos,
+      gain: 0.92 * gainScale,
+      maxDist: 1350,
+      reverbSend: 0.46,
+      playbackRate: 0.94 + Math.random() * 0.12,
+    });
+    if (!src) {
+      this.playGrenadeExplosion(pos);
+    }
+  }
+
+  /** Electric Cherry reload discharge burst */
+  public playElectricCherryBurst(pos?: SpatialAudioPos): void {
+    const hum = this.singleBuffers.get('energyHum');
+    if (hum) {
+      this.playBuffer(hum, 'sfx', {
+        pos,
+        gain: 0.62,
+        maxDist: 920,
+        reverbSend: 0.34,
+        playbackRate: 1.35,
+      });
+    }
+    this.playPool('zmbElec', 'sfx', {
+      pos,
+      gain: 0.76,
+      maxDist: 920,
+      reverbSend: 0.36,
+      playbackRate: 1.08 + Math.random() * 0.12,
+    });
+  }
+
+  /** PhD Flopper dive shockwave boom */
+  public playPhdFlopperBoom(pos?: SpatialAudioPos): void {
+    this.playCustomExplosion(pos, 1.05);
+    const pulse = this.singleBuffers.get('energyPulsing');
+    if (pulse) {
+      this.playBuffer(pulse, 'sfx', {
+        pos,
+        gain: 0.46,
+        maxDist: 980,
+        reverbSend: 0.35,
+        playbackRate: 0.78,
+      });
+    }
+  }
+
+  /** Double Pack-a-Punch Elemental Ammo Mod proc audio */
+  public playElementalModProc(mod: ElementalAmmoMod, pos?: SpatialAudioPos): void {
+    if (mod === 'DEAD_WIRE') {
+      const hum = this.singleBuffers.get('energyHum');
+      if (hum) {
+        this.playBuffer(hum, 'sfx', { pos, gain: 0.54, maxDist: 980, reverbSend: 0.32, playbackRate: 1.45 });
+      }
+      this.playPool('zmbElec', 'sfx', { pos, gain: 0.75, maxDist: 980, reverbSend: 0.36 });
+    } else if (mod === 'BLAST_FURNACE') {
+      this.playCustomExplosion(pos, 0.72);
+    } else if (mod === 'CRYO_FREEZE') {
+      const pulse = this.singleBuffers.get('energyPulsing');
+      if (pulse) {
+        this.playBuffer(pulse, 'sfx', { pos, gain: 0.48, maxDist: 920, reverbSend: 0.4, playbackRate: 1.65 });
+      }
+    } else if (mod === 'BRAIN_ROT') {
+      const build = this.singleBuffers.get('energyBuildUp');
+      if (build) {
+        this.playBuffer(build, 'sfx', { pos, gain: 0.55, maxDist: 920, reverbSend: 0.45, playbackRate: 1.25 });
+      }
+    }
+  }
+
+  /** Generator Brownout warning / blackout surge / power restore cues */
+  public playBrownoutWarning(): void {
+    const pulse = this.singleBuffers.get('energyPulsing');
+    if (pulse) {
+      this.playBuffer(pulse, 'sfx', { gain: 0.62, reverbSend: 0.48, is2D: true, playbackRate: 0.86 });
+    }
+  }
+
+  public playBrownoutStart(): void {
+    const gen = this.singleBuffers.get('generatorHum');
+    if (gen) {
+      this.playBuffer(gen, 'sfx', { gain: 0.68, reverbSend: 0.55, is2D: true, playbackRate: 0.68 });
+    }
+    this.setBrownoutLoop(true);
+  }
+
+  public playBrownoutRestore(): void {
+    this.setBrownoutLoop(false);
+    const build = this.singleBuffers.get('energyBuildUp');
+    if (build) {
+      this.playBuffer(build, 'sfx', { gain: 0.72, reverbSend: 0.42, is2D: true, playbackRate: 1.05 });
+    }
+  }
+
+  public setBrownoutLoop(active: boolean): void {
+    if (!active) {
+      if (this.brownoutLoopSrc) {
+        try {
+          this.brownoutLoopSrc.stop();
+          this.brownoutLoopSrc.disconnect();
+        } catch {
+          // ignore
+        }
+        this.brownoutLoopSrc = null;
+      }
+      if (this.brownoutLoopGain) {
+        try {
+          this.brownoutLoopGain.disconnect();
+        } catch {
+          // ignore
+        }
+        this.brownoutLoopGain = null;
+      }
+      return;
+    }
+
+    if (this.brownoutLoopSrc || !this.ctx || !this.sfxBus) return;
+    const buf = this.singleBuffers.get('generatorHum') ?? this.singleBuffers.get('energyHum');
+    if (!buf) return;
+    const src = this.ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    src.playbackRate.value = 0.76;
+
+    const lp = this.ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 420;
+
+    const g = this.ctx.createGain();
+    g.gain.setValueAtTime(0.001, this.ctx.currentTime);
+    g.gain.linearRampToValueAtTime(0.24, this.ctx.currentTime + 0.8);
+
+    src.connect(lp).connect(g).connect(this.sfxBus);
+    src.start();
+    this.brownoutLoopSrc = src;
+    this.brownoutLoopGain = g;
+  }
+
+  /** Monkey Bomb full authentic audio lifecycle: wind-up ratchet + raise/throw vox */
+  public playMonkeyThrow(upgraded: boolean, pos?: SpatialAudioPos): void {
+    const ratchet = this.singleBuffers.get('monkeyRatchet');
+    if (ratchet) {
+      this.playBuffer(ratchet, 'sfx', { pos, gain: 0.65, maxDist: 980, reverbSend: 0.24 });
+    }
+    this.playPool(upgraded ? 'monkeyRaiseVoxUpgraded' : 'monkeyRaiseVox', 'vox', {
+      pos,
+      gain: 0.72,
+      maxDist: 1050,
+      reverbSend: 0.34,
+      delaySec: 0.04,
+    });
+    this.playPool(upgraded ? 'monkeyThrowUpgraded' : 'monkeyThrow', 'sfx', {
+      pos,
+      gain: 0.68,
+      maxDist: 980,
+      reverbSend: 0.28,
+      delaySec: 0.14,
+    });
+  }
+
+  /** Monkey Bomb lands: impact + authentic Monkey song (or rare dubstep!) + cymbal claps */
+  public playMonkeyLandAndLure(monkeyId: number, upgraded: boolean, pos?: SpatialAudioPos): void {
+    this.playPool('monkeyLand', 'sfx', {
+      pos,
+      gain: 0.64,
+      maxDist: 1050,
+      reverbSend: 0.3,
+    });
+
+    const nodes: AudioBufferSourceNode[] = [];
+    const useDubstep = upgraded || Math.random() < 0.12;
+    const dubBuf = useDubstep ? this.singleBuffers.get('monkeyDubstep') : undefined;
+    if (dubBuf) {
+      const s = this.playBuffer(dubBuf, 'sfx', {
+        pos,
+        gain: 0.72,
+        maxDist: 1200,
+        reverbSend: 0.35,
+      });
+      if (s) nodes.push(s);
+    } else {
+      const s = this.playPool('monkeySong', 'sfx', {
+        pos,
+        gain: 0.74,
+        maxDist: 1200,
+        reverbSend: 0.36,
+      });
+      if (s) nodes.push(s);
+    }
+
+    const cymbal =
+      this.singleBuffers.get(pos ? 'monkeyCymbalMono' : 'monkeyCymbalStereo') ??
+      this.singleBuffers.get('monkeyCymbalStereo');
+    if (cymbal) {
+      for (const d of [0.35, 1.35, 2.35, 3.25, 4.0]) {
+        const cs = this.playBuffer(cymbal, 'sfx', {
+          pos,
+          gain: 0.44,
+          maxDist: 1100,
+          reverbSend: 0.32,
+          delaySec: d,
+        });
+        if (cs) nodes.push(cs);
+      }
+    }
+
+    this.activeMonkeySongs.set(monkeyId, nodes);
+  }
+
+  /** Final warning scream right before Monkey Bomb explodes */
+  public playMonkeyScream(upgraded: boolean, pos?: SpatialAudioPos): void {
+    const key: SingleClipKey = upgraded ? 'monkeyScreamUpgraded' : 'monkeyScream';
+    const buf = this.singleBuffers.get(key) ?? this.singleBuffers.get('monkeyScream');
+    if (buf) {
+      this.playBuffer(buf, 'vox', { pos, gain: 0.82, maxDist: 1200, reverbSend: 0.4 });
+    }
+  }
+
+  /** Monkey Bomb massive detonation + authentic explode vox */
+  public playMonkeyExplode(monkeyId: number, upgraded: boolean, pos?: SpatialAudioPos): void {
+    this.stopMonkeyAudio(monkeyId);
+    this.playPool(upgraded ? 'monkeyExplodeVoxUpgraded' : 'monkeyExplodeVox', 'vox', {
+      pos,
+      gain: 0.84,
+      maxDist: 1200,
+      reverbSend: 0.42,
+    });
+    this.playCustomExplosion(pos, 1.15);
+  }
+
+  public stopMonkeyAudio(monkeyId: number): void {
+    const nodes = this.activeMonkeySongs.get(monkeyId);
+    if (!nodes) return;
+    for (const n of nodes) {
+      try {
+        n.stop();
+        n.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+    this.activeMonkeySongs.delete(monkeyId);
+  }
+
+  public stopAllMonkeyAudio(): void {
+    for (const id of Array.from(this.activeMonkeySongs.keys())) {
+      this.stopMonkeyAudio(id);
+    }
   }
 }

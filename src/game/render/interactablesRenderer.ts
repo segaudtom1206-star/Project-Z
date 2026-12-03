@@ -378,6 +378,14 @@ export function renderPerkMachinesComic(
       bodyColor = '#a16207';
       trimColor = '#1c1917';
       roofHighlight = '#facc15';
+    } else if (m.perkId === 'ELECTRIC_CHERRY') {
+      bodyColor = '#881337';
+      trimColor = '#fda4af';
+      roofHighlight = '#e11d48';
+    } else if (m.perkId === 'PHD_FLOPPER') {
+      bodyColor = '#581c87';
+      trimColor = '#f3e8ff';
+      roofHighlight = '#a855f7';
     }
 
     ctx.fillStyle = bodyColor;
@@ -488,6 +496,29 @@ export function renderPerkMachinesComic(
       // Twin upright bullet rounds
       ctx.fillRect(-4.2, -4.5, 3, 9);
       ctx.fillRect(1.2, -4.5, 3, 9);
+    } else if (m.perkId === 'ELECTRIC_CHERRY') {
+      // Twin cherries with high-voltage arc
+      ctx.fillStyle = isActive ? '#fb7185' : '#64748b';
+      ctx.beginPath();
+      ctx.arc(-3.2, 2.5, 3.0, 0, Math.PI * 2);
+      ctx.arc(3.2, 2.5, 3.0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = isActive ? '#38bdf8' : '#64748b';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(-2.5, -0.5);
+      ctx.lineTo(0, -5.5);
+      ctx.lineTo(2.5, -0.5);
+      ctx.stroke();
+    } else if (m.perkId === 'PHD_FLOPPER') {
+      // Atomic mushroom cloud emblem
+      ctx.fillStyle = isActive ? '#d8b4fe' : '#64748b';
+      ctx.beginPath();
+      ctx.arc(0, -2, 5.2, Math.PI, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillRect(-2.0, -2, 4.0, 7.2);
+      ctx.fillRect(-4.5, 3.6, 9.0, 2.0);
     } else {
       // Stamin-Up lightning bolt
       ctx.beginPath();
@@ -815,6 +846,10 @@ export function renderPowerUpsComic(
         auraRgb = [251, 191, 36];
         iconColor = '#fde047';
         break;
+      case 'EMPTY_PERK_BOTTLE':
+        auraRgb = [245, 158, 11];
+        iconColor = '#fef08a';
+        break;
     }
 
     const [ar, ag, ab] = auraRgb;
@@ -931,6 +966,36 @@ export function renderPowerUpsComic(
       ctx.fillStyle = '#e2e8f0';
       ctx.fillRect(-7.5, -8.5, 15, 5.5);
       ctx.strokeRect(-7.5, -8.5, 15, 5.5);
+      ctx.restore();
+    } else if (p.kind === 'EMPTY_PERK_BOTTLE') {
+      // Glowing Empty Perk-a-Cola Bottle (+1 Perk Cap)
+      ctx.save();
+      ctx.rotate(-0.18);
+      ctx.fillStyle = '#fde68a';
+      ctx.beginPath();
+      ctx.moveTo(-2.4, -10.5);
+      ctx.lineTo(2.4, -10.5);
+      ctx.lineTo(2.6, -5.0);
+      ctx.lineTo(5.6, -1.5);
+      ctx.lineTo(5.6, 9.5);
+      ctx.lineTo(-5.6, 9.5);
+      ctx.lineTo(-5.6, -1.5);
+      ctx.lineTo(-2.6, -5.0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Golden bottle cap & +1 emblem band
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(-3.2, -11.8, 6.4, 2.4);
+      ctx.strokeRect(-3.2, -11.8, 6.4, 2.4);
+      ctx.fillStyle = '#140f0e';
+      ctx.fillRect(-4.6, 0.5, 9.2, 5.2);
+      ctx.font = '900 7.5px Agdasima, "Agency FB", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde047';
+      ctx.fillText('+1', 0, 3.2);
       ctx.restore();
     } else {
       // FIRE_SALE: Golden discount tag / mini "?" box badge
@@ -1674,6 +1739,36 @@ export function renderMysteryBoxComic(
 
       if (spot.state === 'TEDDY') {
         drawMysteryBoxTeddyComic(ctx, elapsed);
+      } else if (spot.state === 'READY' && spot.offeredMonkeyBomb) {
+        // Floating Cymbal Monkey Bomb prize icon + label
+        const floatY = -12 + Math.sin(elapsed * 5.2) * 2.5;
+        ctx.save();
+        ctx.translate(0, floatY);
+        ctx.fillStyle = '#b91c1c';
+        ctx.beginPath();
+        ctx.arc(0, 2, 6.2, 0, Math.PI * 2);
+        ctx.fill();
+        strokeComicInk(ctx, 1.9, COMIC_PALETTE.inkDeep);
+        ctx.fillStyle = '#78350f';
+        ctx.beginPath();
+        ctx.arc(0, -4, 5.2, 0, Math.PI * 2);
+        ctx.fill();
+        strokeComicInk(ctx, 1.8, COMIC_PALETTE.inkDeep);
+        ctx.fillStyle = '#facc15';
+        ctx.beginPath();
+        ctx.arc(-7.5, 1, 3.6, 0, Math.PI * 2);
+        ctx.arc(7.5, 1, 3.6, 0, Math.PI * 2);
+        ctx.fill();
+        strokeComicInk(ctx, 1.5, COMIC_PALETTE.inkDeep);
+        ctx.font = '800 9.5px Agdasima, "Agency FB", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'bottom';
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = COMIC_PALETTE.inkDeep;
+        ctx.strokeText('MONKEY BOMBS', 0, -11);
+        ctx.fillStyle = '#fde047';
+        ctx.fillText('MONKEY BOMBS', 0, -11);
+        ctx.restore();
       } else {
         const shownWeapon = spot.displayWeaponId ?? spot.offeredWeaponId ?? 'M1911';
         drawMysteryBoxWeaponIcon(ctx, shownWeapon, spot.state === 'READY', elapsed);

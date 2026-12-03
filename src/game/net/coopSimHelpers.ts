@@ -6,7 +6,7 @@ import {
   CoOpSerializedPlayer,
 } from './coopProtocol';
 import { createStaminaState, createGrenadesState, GrenadesState, StaminaState } from '../systems/combatTools';
-import { PerkId, SpatialAudioPos, WeaponId, WeaponRuntimeState } from '../types';
+import { ElementalAmmoMod, PerkId, SpatialAudioPos, WeaponId, WeaponRuntimeState } from '../types';
 import { createInitialWeaponsState } from '../weapons';
 
 export interface CoOpClientActor {
@@ -46,6 +46,12 @@ export interface CoOpClientActor {
   reloadDuration: number;
   knifeCooldown: number;
   perks: PerkId[];
+  maxPerkSlots: number;
+  monkeyBombs: number;
+  monkeyBombsUnlocked: boolean;
+  sprintHoldSec: number;
+  phdDiveCooldown: number;
+  ammoModCooldowns: Partial<Record<WeaponId, number>>;
   staminaState: StaminaState;
   isSprinting: boolean;
   grenadesState: GrenadesState;
@@ -132,6 +138,12 @@ export function createFreshClientActor(
     reloadDuration: 1.5,
     knifeCooldown: 0,
     perks: [],
+    maxPerkSlots: 4,
+    monkeyBombs: 0,
+    monkeyBombsUnlocked: false,
+    sprintHoldSec: 0,
+    phdDiveCooldown: 0,
+    ammoModCooldowns: {},
     staminaState: createStaminaState(),
     isSprinting: false,
     grenadesState: createGrenadesState(),
@@ -236,6 +248,58 @@ export function replayCoOpAudioCue(
     case 'REVIVE':
       audio.playRevive('REVIVE');
       break;
+    case 'TACTICAL_PING':
+      audio.playTacticalPing(spatialPos);
+      break;
+    case 'BARREL_EXPLODE':
+      audio.playCustomExplosion(spatialPos, 1.0);
+      break;
+    case 'ELECTRIC_CHERRY':
+      audio.playElectricCherryBurst(spatialPos);
+      break;
+    case 'PHD_BOOM':
+      audio.playPhdFlopperBoom(spatialPos);
+      break;
+    case 'ELEMENTAL_PROC': {
+      const mod: ElementalAmmoMod =
+        extra === 'DEAD_WIRE' ||
+        extra === 'BLAST_FURNACE' ||
+        extra === 'CRYO_FREEZE' ||
+        extra === 'BRAIN_ROT'
+          ? extra
+          : 'DEAD_WIRE';
+      audio.playElementalModProc(mod, spatialPos);
+      break;
+    }
+    case 'BROWNOUT_WARN':
+      audio.playBrownoutWarning();
+      break;
+    case 'BROWNOUT_START':
+      audio.playBrownoutStart();
+      break;
+    case 'BROWNOUT_END':
+      audio.playBrownoutRestore();
+      break;
+    case 'MONKEY_THROW':
+      audio.playMonkeyThrow(extra === 'UPGRADED', spatialPos);
+      break;
+    case 'MONKEY_LAND': {
+      const parts = (extra ?? '').split(':');
+      const id = Number(parts[0]) || 0;
+      const upgraded = parts[1] === '1';
+      audio.playMonkeyLandAndLure(id, upgraded, spatialPos);
+      break;
+    }
+    case 'MONKEY_SCREAM':
+      audio.playMonkeyScream(extra === 'UPGRADED', spatialPos);
+      break;
+    case 'MONKEY_EXPLODE': {
+      const parts = (extra ?? '').split(':');
+      const id = Number(parts[0]) || 0;
+      const upgraded = parts[1] === '1';
+      audio.playMonkeyExplode(id, upgraded, spatialPos);
+      break;
+    }
   }
 }
 

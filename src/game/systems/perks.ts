@@ -1,9 +1,13 @@
 import { createIronwoodV2Layout } from '../mapLayout';
 import { NearbyCratePrompt, PerkId, PerkMachineEntity, PerkModifiers } from '../types';
 
+export const DEFAULT_MAX_PERK_SLOTS = 4;
+export const ABSOLUTE_MAX_PERK_SLOTS = 7;
+
 export interface PerksState {
   machines: PerkMachineEntity[];
   owned: PerkId[];
+  maxSlots: number;
 }
 
 const DEFAULT_PERK_INTERACT_DIST = 88;
@@ -16,6 +20,8 @@ const PERK_EFFECT_LABEL: Record<PerkId, string> = {
   SPEED_COLA: 'Reload Speed 2x',
   DOUBLE_TAP: 'Fire Rate & +50% Dmg',
   STAMIN_UP: '+20% Move Speed',
+  ELECTRIC_CHERRY: 'Shockwave On Reload',
+  PHD_FLOPPER: 'Blast Immunity & Dive Boom',
 };
 
 export function createPerksState(): PerksState {
@@ -28,6 +34,7 @@ export function createPerksState(): PerksState {
   return {
     machines,
     owned: [],
+    maxSlots: DEFAULT_MAX_PERK_SLOTS,
   };
 }
 
@@ -121,6 +128,19 @@ export function getPerkPrompt(
     };
   }
 
+  if (state.owned.length >= state.maxSlots) {
+    return {
+      id: machine.id,
+      label: `${machine.label} · SLOTS FULL (${state.owned.length}/${state.maxSlots})`,
+      actionText: 'Slay Wardens for +1 Perk Slot',
+      cost: 0,
+      canAfford: false,
+      accentColor: machine.accentColor,
+      keyHint: 'CAP',
+      kind: 'PERK',
+    };
+  }
+
   return {
     id: machine.id,
     label: `${machine.label} · ${effectLabel}`,
@@ -170,7 +190,7 @@ export function tryPurchasePerk(
   | { ok: true; perkId: PerkId; cost: number; bannerText: string }
   | {
       ok: false;
-      reason: 'LOCKED' | 'POWER_OFF' | 'OUT_OF_STOCK' | 'ALREADY_OWNED' | 'INSUFFICIENT_POINTS';
+      reason: 'LOCKED' | 'POWER_OFF' | 'OUT_OF_STOCK' | 'ALREADY_OWNED' | 'SLOTS_FULL' | 'INSUFFICIENT_POINTS';
       message: string;
     } {
   if (machine.lockedByBossId) {
@@ -206,6 +226,14 @@ export function tryPurchasePerk(
       ok: false,
       reason: 'OUT_OF_STOCK',
       message: `${machine.label} OUT OF STOCK`,
+    };
+  }
+
+  if (state.owned.length >= state.maxSlots) {
+    return {
+      ok: false,
+      reason: 'SLOTS_FULL',
+      message: `PERK SLOTS FULL (${state.owned.length}/${state.maxSlots}) — SLAY WARDEN FOR +1`,
     };
   }
 
@@ -247,6 +275,8 @@ export function computePerkModifiers(owned: readonly PerkId[]): PerkModifiers {
   let moveSpeedMult = 1;
   let hasStaminUp = false;
   let hasQuickRevive = false;
+  let hasElectricCherry = false;
+  let hasPhdFlopper = false;
 
   for (let i = 0; i < owned.length; i++) {
     const perkId = owned[i];
@@ -268,6 +298,12 @@ export function computePerkModifiers(owned: readonly PerkId[]): PerkModifiers {
         moveSpeedMult = 1.2;
         hasStaminUp = true;
         break;
+      case 'ELECTRIC_CHERRY':
+        hasElectricCherry = true;
+        break;
+      case 'PHD_FLOPPER':
+        hasPhdFlopper = true;
+        break;
     }
   }
 
@@ -280,5 +316,7 @@ export function computePerkModifiers(owned: readonly PerkId[]): PerkModifiers {
     sprintSpeedMult: hasStaminUp ? 1.18 : 1.0,
     staminaDurationMult: hasStaminUp ? 1.85 : 1.0,
     hasQuickRevive,
+    hasElectricCherry,
+    hasPhdFlopper,
   };
 }

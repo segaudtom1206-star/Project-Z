@@ -181,6 +181,18 @@ import {
   tryStartExtractionHoldout,
   updateExtractionHoldout,
 } from './systems/escapeQuest';
+import perkElectricCherryImg from '../assets/images/perk_electric_cherry_1796300045780.jpg';
+import perkPhdFlopperImg from '../assets/images/perk_phd_flopper_1796300047202.jpg';
+import {
+  renderComicBurstsComic,
+  renderDynamicReticleComic,
+  renderElementalArcsAndRingsComic,
+  renderExplosiveBarrelsComic,
+  renderMonkeyBombsComic,
+  renderNapalmPoolsComic,
+  renderOffscreenPingArrows,
+  renderTacticalPingsWorld,
+} from './render/tacticalExtrasRenderer';
 import {
   createMysteryBoxState,
   getMysteryBoxPrompt,
@@ -192,6 +204,7 @@ import {
 } from './systems/mysteryBox';
 import {
   createPackAPunchMachine,
+  ELEMENTAL_MOD_META,
   getPackAPunchPrompt,
   interactPackAPunch,
   isNearPackAPunch,
@@ -199,6 +212,7 @@ import {
   updatePackAPunch,
 } from './systems/packAPunch';
 import {
+  ABSOLUTE_MAX_PERK_SLOTS,
   computePerkModifiers,
   consumeQuickReviveOnDown,
   createPerksState,
@@ -221,6 +235,25 @@ import {
   updatePowerUps,
 } from './systems/powerups';
 import {
+  createBrownoutState,
+  createExplosiveBarrels,
+  createNapalmPool,
+  damageExplosiveBarrel,
+  MAX_MONKEY_BOMBS,
+  maybeScheduleWaveBrownout,
+  resetExplosiveBarrelsForWave,
+  resolveContextualPing,
+  spawnComicBurst,
+  spawnMonkeyBomb,
+  TACTICAL_PING_TTL,
+  updateBrownoutState,
+  updateComicAndElementalFx,
+  updateExplosiveBarrels,
+  updateMonkeyBombs,
+  updateNapalmPools,
+  updateTacticalPings,
+} from './systems/tacticalExtras';
+import {
   configureWave,
   createBossSpawnSpec,
   createWaveDirectorState,
@@ -237,9 +270,12 @@ import {
   BlueprintSnapshot,
   BossHudState,
   BossProjectile,
+  BrownoutState,
   Bullet,
   CameraShakeOutput,
   CameraShakeState,
+  ComicBurstFx,
+  ComicBurstMode,
   ControlAction,
   CoOpLobbyPlayer,
   CoOpLobbyState,
@@ -247,6 +283,9 @@ import {
   CoOpTeammateRenderState,
   CrateEntity,
   DamageIndicator,
+  ElementalAmmoMod,
+  ElementalArcFx,
+  ExplosiveBarrelEntity,
   FlickerLightFixture,
   FloatingCallout,
   GamePhase,
@@ -255,7 +294,9 @@ import {
   HudSnapshot,
   KnifeSlashFx,
   MapPropEntity,
+  MonkeyBombEntity,
   MuzzleFlashFx,
+  NapalmPoolEntity,
   NearbyCratePrompt,
   NetworkRole,
   PackAPunchMachineEntity,
@@ -268,7 +309,9 @@ import {
   ScoreTick,
   SectorBannerState,
   ShellCasing,
+  ShockwaveRingFx,
   SpatialAudioPos,
+  TacticalPingEntity,
   TransientLight,
   WallGraffitiEntity,
   WaveType,
@@ -304,6 +347,7 @@ import {
 const BEST_WAVE_STORAGE_KEY = 'lockdown_best_wave_v1';
 const LEGACY_BEST_WAVE_STORAGE_KEY = 'ironblock_best_wave_v1';
 const ESCAPE_RECORD_STORAGE_KEY = 'lockdown_escape_record_v1';
+const COMIC_BURST_MODE_STORAGE_KEY = 'lockdown_comic_burst_mode_v1';
 
 const PERK_ICON_URL_MAP: Record<PerkId, string> = {
   QUICK_REVIVE: '/assets/lockdown/icons/perk_quick_revive.png',
@@ -311,6 +355,8 @@ const PERK_ICON_URL_MAP: Record<PerkId, string> = {
   SPEED_COLA: '/assets/lockdown/icons/perk_speed_cola.png',
   DOUBLE_TAP: '/assets/lockdown/icons/perk_double_tap.png',
   STAMIN_UP: '/assets/lockdown/icons/perk_stamin_up.png',
+  ELECTRIC_CHERRY: perkElectricCherryImg,
+  PHD_FLOPPER: perkPhdFlopperImg,
 };
 
 const SECTOR_SUBTITLES: Record<string, string> = {
@@ -333,6 +379,7 @@ const POWERUP_LIGHT_RGB: Record<PowerUpKind, [number, number, number]> = {
   NUKE: [249, 115, 22],
   CARPENTER: [229, 169, 60],
   FIRE_SALE: [242, 100, 25],
+  EMPTY_PERK_BOTTLE: [245, 158, 11],
 };
 
 interface EngineCallbacks {
@@ -492,6 +539,30 @@ export class IronblockEngine {
   private bossProjectiles: BossProjectile[] = [];
   private pendingWaveBosses: Array<'WARDEN' | 'ELECTRO_WARDEN'> = [];
   private bossSpawnDelay = 0;
+
+  // Sprint 11 "Neon Overdrive" Systems (Barrels, Napalm, Monkey Bombs, Pings, Double PaP, Brownout, Comic Juice)
+  private explosiveBarrels: ExplosiveBarrelEntity[] = createExplosiveBarrels();
+  private napalmPools: NapalmPoolEntity[] = [];
+  private monkeyBombs: MonkeyBombEntity[] = [];
+  private tacticalPings: TacticalPingEntity[] = [];
+  private comicBursts: ComicBurstFx[] = [];
+  private elementalArcs: ElementalArcFx[] = [];
+  private shockwaveRings: ShockwaveRingFx[] = [];
+  private brownoutState: BrownoutState = createBrownoutState();
+  private monkeyBombsCount = 0;
+  private monkeyBombsUnlocked = false;
+  private ammoModCooldowns: Partial<Record<WeaponId, number>> = {};
+  private reticleBloom = 0;
+  private sprintHoldSec = 0;
+  private wasSprintingLastFrame = false;
+  private phdDiveCooldown = 0;
+  private comicBurstMode: ComicBurstMode = this.loadComicBurstMode();
+  private pendingClientPingCoords: { x: number; y: number } | null = null;
+  private lastMouseMoveWasMouse = true;
+  private critBurstCooldown = 0;
+  private multikillWindowTimer = 0;
+  private multikillCount = 0;
+  private nextBurstId = 1;
 
   // Entities
   private nextEntityId = 1;
@@ -869,6 +940,28 @@ export class IronblockEngine {
     this.pendingWaveBosses = [];
     this.bossSpawnDelay = 0;
 
+    this.explosiveBarrels = createExplosiveBarrels();
+    this.napalmPools = [];
+    this.monkeyBombs = [];
+    this.tacticalPings = [];
+    this.comicBursts = [];
+    this.elementalArcs = [];
+    this.shockwaveRings = [];
+    this.brownoutState = createBrownoutState();
+    this.monkeyBombsCount = 0;
+    this.monkeyBombsUnlocked = false;
+    this.ammoModCooldowns = {};
+    this.reticleBloom = 0;
+    this.sprintHoldSec = 0;
+    this.wasSprintingLastFrame = false;
+    this.phdDiveCooldown = 0;
+    this.pendingClientPingCoords = null;
+    this.critBurstCooldown = 0;
+    this.multikillWindowTimer = 0;
+    this.multikillCount = 0;
+    this.audio.setBrownoutLoop(false);
+    this.audio.stopAllMonkeyAudio();
+
     this.zombies = [];
     this.bullets = [];
     this.hitscanTracers = [];
@@ -1141,12 +1234,38 @@ export class IronblockEngine {
     }
     this.audio.stopActiveRoundAudio();
     this.audio.stopElectricTrapAudio();
+    this.audio.setBrownoutLoop(false);
+    this.audio.stopAllMonkeyAudio();
     this.audio.setPaused(false);
     this.resetSimulationState();
     this.phase = 'TITLE_MENU';
     clearControlsBuffer(this.controls);
     this.audio.startMenuTheme();
     this.pushHudSnapshot();
+  }
+
+  public getComicBurstMode(): ComicBurstMode {
+    return this.comicBurstMode;
+  }
+
+  public setComicBurstMode(mode: ComicBurstMode): void {
+    this.comicBurstMode = mode;
+    try {
+      window.localStorage.setItem(COMIC_BURST_MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+    this.pushHudSnapshot();
+  }
+
+  private loadComicBurstMode(): ComicBurstMode {
+    try {
+      const raw = window.localStorage.getItem(COMIC_BURST_MODE_STORAGE_KEY);
+      if (raw === 'FULL' || raw === 'PEAK' || raw === 'OFF') return raw;
+    } catch {
+      // ignore
+    }
+    return 'FULL';
   }
 
   public playUiHover(): void {
@@ -1166,6 +1285,8 @@ export class IronblockEngine {
     this.saveBestWave(this.wave);
     this.phase = 'VICTORY';
     this.audio.stopElectricTrapAudio();
+    this.audio.setBrownoutLoop(false);
+    this.audio.stopAllMonkeyAudio();
     clearControlsBuffer(this.controls);
     this.audio.playVictoryFanfare();
     this.emitCoOpAudio('VICTORY');
@@ -1185,7 +1306,10 @@ export class IronblockEngine {
       'SPEED_COLA',
       'DOUBLE_TAP',
       'STAMIN_UP',
+      'ELECTRIC_CHERRY',
+      'PHD_FLOPPER',
     ];
+    this.perksState.maxSlots = ABSOLUTE_MAX_PERK_SLOTS;
     for (let i = 0; i < allPerks.length; i++) {
       const pid = allPerks[i];
       if (!this.perksState.owned.includes(pid)) {
@@ -1212,16 +1336,23 @@ export class IronblockEngine {
       wState.ammoReserve = spec.maxReserve;
     }
     this.grenadesState.count = MAX_GRENADES;
+    if (this.monkeyBombsUnlocked) {
+      this.monkeyBombsCount = MAX_MONKEY_BOMBS;
+    }
     this.reloading = false;
     this.reloadTimer = 0;
 
     this.addPoints(5000);
     for (const actor of this.coopClients.values()) {
+      actor.maxPerkSlots = ABSOLUTE_MAX_PERK_SLOTS;
       actor.perks = [...allPerks];
       actor.maxHp = mods.maxHp;
       actor.hp = mods.maxHp;
       actor.isDowned = false;
       actor.isSpectating = false;
+      if (actor.monkeyBombsUnlocked) {
+        actor.monkeyBombs = MAX_MONKEY_BOMBS;
+      }
       for (const wId of actor.loadout) {
         const w = actor.weapons[wId];
         const sp = getEffectiveWeaponSpec(wId, w.packAPunched);
@@ -1242,7 +1373,7 @@ export class IronblockEngine {
     this.audio.setPaused(false);
     clearControlsBuffer(this.controls);
     this.audio.playPerkJingle('JUGGERNOG');
-    this.showStatusBanner('LOCKDOWN BROKEN · ALL 5 PERKS + MAX AMMO + 5,000 PTS GRANTED!');
+    this.showStatusBanner('LOCKDOWN BROKEN · ALL 7 PERKS + MAX AMMO + 5,000 PTS GRANTED!');
     if (this.networkRole === 'COOP_HOST') {
       this.transport.broadcastSnapshot(this.buildCoOpWorldSnapshot());
     }
@@ -1397,6 +1528,7 @@ export class IronblockEngine {
     resetBarricadesForNewWave(this.barricadesState, waveNum);
     resetPowerUpsForNewWave(this.powerUpsState);
     restockGrenadesForNewWave(this.grenadesState);
+    resetExplosiveBarrelsForWave(this.explosiveBarrels);
 
     if (this.networkRole === 'COOP_HOST') {
       if (this.hostIsSpectating) {
@@ -1452,6 +1584,18 @@ export class IronblockEngine {
 
     this.pendingWaveBosses = getBossSpawnsForWave(waveNum, cfg.waveType);
     this.bossSpawnDelay = this.pendingWaveBosses.length > 0 ? 4.2 : 0;
+
+    const brownoutEv = maybeScheduleWaveBrownout(
+      this.brownoutState,
+      waveNum,
+      this.mapProgression.powerOn,
+      cfg.waveType === 'DOG_ROUND'
+    );
+    if (brownoutEv === 'WARNING') {
+      this.audio.playBrownoutWarning();
+      this.emitCoOpAudio('BROWNOUT_WARN');
+      this.showStatusBanner('WARNING · GENERATOR OVERLOAD IMMINENT!');
+    }
 
     if (cfg.waveType === 'DOG_ROUND') {
       this.nextLightningTimer = 2.0;
@@ -1570,6 +1714,7 @@ export class IronblockEngine {
   private dispatchControlActions(): void {
     const actions: ControlAction[] = drainControlActions(this.controls);
     if (this.networkRole === 'COOP_CLIENT') {
+      const sample = sampleControlInput(this.controls);
       for (let i = 0; i < actions.length; i++) {
         const act = actions[i];
         if (act === 'MUTE') {
@@ -1580,6 +1725,17 @@ export class IronblockEngine {
         } else if (act === 'TOGGLE_MAP') {
           this.toggleMap();
         } else {
+          if (act === 'PING') {
+            const worldX =
+              sample.aimOverrideAngle !== null
+                ? this.player.x + Math.cos(this.player.angle) * 180
+                : this.camX + sample.mouseScreenX;
+            const worldY =
+              sample.aimOverrideAngle !== null
+                ? this.player.y + Math.sin(this.player.angle) * 180
+                : this.camY + sample.mouseScreenY;
+            this.pendingClientPingCoords = { x: worldX, y: worldY };
+          }
           this.clientOutgoingActions.push(act);
         }
       }
@@ -1607,6 +1763,31 @@ export class IronblockEngine {
         case 'KNIFE':
           if (!this.hostIsSpectating) this.tryKnifeMelee();
           break;
+        case 'MONKEY_THROW':
+          if (!this.isDowned && !this.hostIsSpectating) {
+            this.tryThrowMonkeyBomb();
+          }
+          break;
+        case 'PING': {
+          const sample = sampleControlInput(this.controls);
+          const worldX =
+            sample.aimOverrideAngle !== null
+              ? this.player.x + Math.cos(this.player.angle) * 180
+              : this.camX + sample.mouseScreenX;
+          const worldY =
+            sample.aimOverrideAngle !== null
+              ? this.player.y + Math.sin(this.player.angle) * 180
+              : this.camY + sample.mouseScreenY;
+          const hostLobby = this.coopLobby.players.find((p) => p.slot === 0);
+          this.triggerTacticalPing(
+            'HOST',
+            hostLobby?.name ?? 'PLAYER 1',
+            COOP_SLOT_COLORS[0],
+            worldX,
+            worldY
+          );
+          break;
+        }
         case 'GRENADE_THROW':
           if (!this.isDowned && !this.hostIsSpectating) {
             const threw = throwCookedGrenade(
@@ -1687,6 +1868,7 @@ export class IronblockEngine {
   }
 
   private handleMouseMove(e: MouseEvent): void {
+    this.lastMouseMoveWasMouse = true;
     const rect = this.canvas.getBoundingClientRect();
     handleMousePosition(this.controls, e.clientX - rect.left, e.clientY - rect.top);
   }
@@ -1709,6 +1891,10 @@ export class IronblockEngine {
       }
       handleMouseButton(this.controls, e.button, true, this.phase);
       this.burstShotsFired = 0;
+    } else if (e.button === 1) {
+      e.preventDefault();
+      handleMouseButton(this.controls, e.button, true, this.phase);
+      this.dispatchControlActions();
     } else if (e.button === 2) {
       e.preventDefault();
       handleMouseButton(this.controls, e.button, true, this.phase);
@@ -1737,14 +1923,19 @@ export class IronblockEngine {
     const spec = getEffectiveWeaponSpec(this.activeWeaponId, wState.packAPunched);
     if (wState.ammoInMag >= spec.magSize || wState.ammoReserve <= 0) return;
 
-    const reloadMult = computePerkModifiers(this.perksState.owned).reloadTimeMult;
-    const reloadDur = spec.reloadTime * reloadMult;
+    const perkMods = computePerkModifiers(this.perksState.owned);
+    const reloadDur = spec.reloadTime * perkMods.reloadTimeMult;
+    const emptyRatio = Math.max(0.35, Math.min(1, 1 - wState.ammoInMag / Math.max(1, spec.magSize)));
     this.reloading = true;
     this.reloadDuration = reloadDur;
     this.reloadTimer = reloadDur;
     this.audio.playReloadStart(this.activeWeaponId);
     // Subtle reload mechanical tug on HUD
     addReloadHudJolt(this.shakeState, 'START');
+
+    if (perkMods.hasElectricCherry && !this.isDowned) {
+      this.triggerElectricCherryBurst(this.player.x, this.player.y, emptyRatio, 'HOST');
+    }
     this.pushHudSnapshot();
   }
 
@@ -2103,6 +2294,28 @@ export class IronblockEngine {
         return;
       }
 
+      if (res.event.type === 'REPACKED') {
+        this.addPoints(-res.event.cost);
+        const modMeta = ELEMENTAL_MOD_META[res.event.ammoMod];
+        this.ammoModCooldowns[res.event.weaponId] = 0;
+        this.audio.playPackAPunch('READY', papPos);
+        this.audio.playElementalModProc(res.event.ammoMod, papPos);
+        this.showStatusBanner(`${res.event.displayName} INFUSED · ${modMeta.name}!`);
+        this.spawnBurst(this.packAPunchMachine.x, this.packAPunchMachine.y - 24, `${modMeta.name}!`, modMeta.color, '#070505', true, 1.05);
+        this.transientLights.push({
+          x: this.packAPunchMachine.x,
+          y: this.packAPunchMachine.y,
+          radius: 290,
+          rgb: modMeta.rgb,
+          intensity: 1.25,
+          life: 0.55,
+          maxLife: 0.55,
+          castShadows: true,
+        });
+        this.pushHudSnapshot();
+        return;
+      }
+
       if (res.event.type === 'COLLECTED') {
         const upgSpec = getEffectiveWeaponSpec(res.event.weaponId, true);
         const target = this.weapons[res.event.weaponId];
@@ -2356,12 +2569,15 @@ export class IronblockEngine {
         this.pushHudSnapshot();
         return;
       }
+      const canOfferMonkey = !this.monkeyBombsUnlocked || this.monkeyBombsCount < MAX_MONKEY_BOMBS;
       const res = interactMysteryBox(
         this.mysteryBoxState,
         box,
         this.points,
         this.loadout,
-        fireSale
+        fireSale,
+        Math.random,
+        canOfferMonkey
       );
       if (!res.ok) {
         this.showStatusBanner(res.message);
@@ -2373,6 +2589,26 @@ export class IronblockEngine {
         this.addPoints(-res.event.cost);
         this.audio.playMysteryBox(boxPos);
         this.showStatusBanner(fireSale ? 'FIRE SALE · ROLLING BOX!' : 'MYSTERY BOX ROLLING...');
+        this.pushHudSnapshot();
+        return;
+      }
+
+      if (res.event.type === 'MONKEY_TAKEN') {
+        this.monkeyBombsUnlocked = true;
+        this.monkeyBombsCount = MAX_MONKEY_BOMBS;
+        this.audio.playCratePurchase(true);
+        this.audio.playMonkeyThrow(false, boxPos);
+        this.showStatusBanner('MONKEY BOMBS ACQUIRED (x3) · PRESS [Q] TO THROW!');
+        this.transientLights.push({
+          x: box.x,
+          y: box.y,
+          radius: 280,
+          rgb: [245, 158, 11],
+          intensity: 1.15,
+          life: 0.5,
+          maxLife: 0.5,
+          castShadows: true,
+        });
         this.pushHudSnapshot();
         return;
       }
@@ -2738,6 +2974,7 @@ export class IronblockEngine {
                 grid: this.map.grid,
                 fires: this.map.fires,
                 zombies: this.zombies,
+                explosiveBarrels: this.explosiveBarrels,
               },
               {
                 shotId,
@@ -2760,6 +2997,7 @@ export class IronblockEngine {
                   grid: this.map.grid,
                   fires: this.map.fires,
                   zombies: this.zombies,
+                  explosiveBarrels: this.explosiveBarrels,
                 },
                 {
                   shotId,
@@ -2810,6 +3048,9 @@ export class IronblockEngine {
             const zIdx = this.zombies.findIndex((candidate) => candidate.id === impact.zombieId);
             if (zIdx !== -1) {
               const z = this.zombies[zIdx];
+              if (wState.ammoMod) {
+                this.tryProcElementalAmmoMod(wState.ammoMod, spec.id, z, 'HOST');
+              }
               const goreMult = impact.isCritical ? 1.25 : 1.0;
               const killed = this.damageZombie(
                 z,
@@ -2822,7 +3063,20 @@ export class IronblockEngine {
                 'HOST'
               );
               if (killed) {
-                this.zombies.splice(zIdx, 1);
+                const stillIdx = this.zombies.findIndex((candidate) => candidate.id === z.id);
+                if (stillIdx !== -1) this.zombies.splice(stillIdx, 1);
+              }
+            }
+          } else if (impact.kind === 'EXPLOSIVE_BARREL' && impact.explosiveBarrelId) {
+            fxImpacts.push({ x: impact.x, y: impact.y, hitZombie: false, angle: result.angle });
+            this.spawnBallisticWallImpactFx(impact.x, impact.y, result.angle, [255, 165, 52], true);
+            const b = this.explosiveBarrels.find((eb) => eb.id === impact.explosiveBarrelId);
+            if (b && b.state !== 'EXPLODED') {
+              const res = damageExplosiveBarrel(b, spec.damage * (pelletCount > 1 ? 0.55 : 1));
+              if (res === 'IGNITED') {
+                this.spawnBurst(b.x, b.y - 18, 'HISS!', '#fde047', '#f97316', false, 0.85);
+              } else if (res === 'DETONATED') {
+                this.detonateExplosiveBarrel(b, 'HOST');
               }
             }
           } else if (impact.kind === 'WALL' || impact.kind === 'BARREL') {
@@ -2871,8 +3125,9 @@ export class IronblockEngine {
       castShadows: true,
     });
 
-    // Gun barrel visual recoil kick
+    // Gun barrel visual recoil kick & dynamic canvas crosshair bloom
     this.player.muzzleKick = spec.isPlasma ? 7.5 : spec.id === 'HAMR' ? 6.0 : 4.2;
+    this.reticleBloom = Math.min(22, this.reticleBloom + (spec.id === 'REMINGTON_870' || spec.id === 'BLUNDERGAT' ? 10 : spec.id === 'HAMR' ? 5.5 : 4.2));
 
     // Muzzle spark & gunsmoke particles
     const sparkCount = spec.isPlasma ? 7 : spec.id === 'HAMR' ? 8 : 5;
@@ -3141,11 +3396,12 @@ export class IronblockEngine {
     overrideKillPoints?: number,
     attackerPeerId?: string
   ): boolean {
+    const cryoMult = z.frozenTimer && z.frozenTimer > 0 ? 1.25 : 1.0;
     const effectiveDmg = isInstaKillActive(this.powerUpsState)
       ? z.isBoss
         ? Math.max(dmg * 3.2, 420)
         : Math.max(dmg, z.hp + 40)
-      : dmg;
+      : dmg * cryoMult;
 
     let appliedHpDmg = effectiveDmg;
     if (z.isBoss) {
@@ -3158,6 +3414,10 @@ export class IronblockEngine {
           z.stagger = Math.max(z.stagger, 0.55);
           this.audio.playBossHelmetBreak(this.getSpatialPos(z.x, z.y));
           this.showStatusBanner(`${z.bossName ?? 'THE WARDEN'}'S HELMET SHATTERED!`);
+          this.spawnBurst(z.x, z.y - 26, 'SHATTER!', '#fef08a', '#f26419', true, 1.25);
+          if (this.networkRole === 'SOLO') {
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.036);
+          }
           for (let sp = 0; sp < 14; sp++) {
             const sa = Math.random() * Math.PI * 2;
             const ss = 90 + Math.random() * 190;
@@ -3279,9 +3539,30 @@ export class IronblockEngine {
         );
       }
 
+      if (isCritical && this.critBurstCooldown <= 0) {
+        this.critBurstCooldown = 0.26;
+        this.spawnBurst(z.x, z.y - 16, 'CRIT!', '#facc15', '#f26419', false, 0.9);
+      }
+      if (!attackerPeerId || attackerPeerId === 'HOST') {
+        this.multikillWindowTimer = 0.75;
+        this.multikillCount += 1;
+        if (this.multikillCount === 3) {
+          this.spawnBurst(z.x, z.y - 26, 'TRIPLE!', '#f0e8dd', '#cc1f1a', true, 1.05);
+        } else if (this.multikillCount === 5) {
+          this.spawnBurst(z.x, z.y - 30, 'CARNAGE!', '#fde047', '#dc2626', true, 1.22);
+          if (this.networkRole === 'SOLO') {
+            this.hitstopTimer = Math.max(this.hitstopTimer, 0.03);
+          }
+        }
+      }
+
       if (z.isBoss) {
         this.unlockMachinesLockedByBoss(z.id);
         addExplosionShakeImpulse(this.shakeState, 0, 560, 0.95);
+        this.spawnBurst(z.x, z.y - 28, 'WARDEN SLAIN!', '#fde047', '#dc2626', true, 1.25);
+        if (this.networkRole === 'SOLO') {
+          this.hitstopTimer = Math.max(this.hitstopTimer, 0.038);
+        }
         if (z.isKeykeeper && !this.escapeQuest.hasMasterKey && !this.escapeQuest.masterKeyDrop) {
           spawnMasterKeyDrop(this.escapeQuest, z.x, z.y);
           this.audio.playKeyPickup(zPos);
@@ -3306,6 +3587,12 @@ export class IronblockEngine {
         if (bossPu.type === 'SPAWNED') {
           this.audio.playPowerUpSpawn(this.getSpatialPos(bossPu.powerUp.x, bossPu.powerUp.y));
           this.emitCoOpAudio('POWERUP_SPAWN', bossPu.powerUp.x, bossPu.powerUp.y);
+        }
+        // Guaranteed Empty Perk Bottle drop from every defeated Warden (+1 Perk Slot cap up to 7)
+        const bottlePu = forceSpawnPowerUp(this.powerUpsState, 'EMPTY_PERK_BOTTLE', z.x + 30, z.y + 8);
+        if (bottlePu.type === 'SPAWNED') {
+          this.audio.playPowerUpSpawn(this.getSpatialPos(bottlePu.powerUp.x, bottlePu.powerUp.y));
+          this.emitCoOpAudio('POWERUP_SPAWN', bottlePu.powerUp.x, bottlePu.powerUp.y);
         }
       } else if (this.waveType === 'NORMAL') {
         const puEv = trySpawnPowerUpOnKill(this.powerUpsState, z.x, z.y, this.wave);
@@ -3498,8 +3785,10 @@ export class IronblockEngine {
     const distToPlayer = Math.hypot(b.x - this.player.x, b.y - this.player.y);
     addExplosionShakeImpulse(this.shakeState, distToPlayer, 560, 1.15);
 
-    // Close-range self-splash danger (blocked by walls)
+    // Close-range self-splash danger (blocked by walls; PhD Flopper grants full immunity!)
+    const hostHasPhd = computePerkModifiers(this.perksState.owned).hasPhdFlopper;
     if (
+      !hostHasPhd &&
       distToPlayer < b.splashRadius * 0.65 &&
       this.player.hurtGrace <= 0 &&
       !hasWallBetween(this.map.grid, b.x, b.y, this.player.x, this.player.y)
@@ -3508,6 +3797,7 @@ export class IronblockEngine {
     }
 
     // Splash damage to all zombies in blast radius with unobstructed line-of-sight
+    let plasmaKills = 0;
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
       const dx = z.x - b.x;
@@ -3529,11 +3819,16 @@ export class IronblockEngine {
           b.ownerPeerId
         );
         if (killed) {
+          plasmaKills += 1;
           this.zombies.splice(i, 1);
         }
       }
     }
+    if (plasmaKills >= 2) {
+      this.spawnBurst(b.x, b.y - 20, b.isPlasma ? 'ZAP-BOOM!' : 'KRA-KOOM!', '#fef08a', b.isPlasma ? '#18c96e' : '#f26419', true, 1.12);
+    }
 
+    this.damageBarrelsInRadius(b.x, b.y, b.splashRadius, b.ownerPeerId);
     this.handleSecretWallBlastAt(b.x, b.y, b.splashRadius);
   }
 
@@ -3791,7 +4086,9 @@ export class IronblockEngine {
     const distToPlayer = cookedInHand ? 0 : Math.hypot(ev.x - this.player.x, ev.y - this.player.y);
     addExplosionShakeImpulse(this.shakeState, distToPlayer, 620, 1.35);
 
+    const hostHasPhd = computePerkModifiers(this.perksState.owned).hasPhdFlopper;
     if (
+      !hostHasPhd &&
       (!attackerPeerId || attackerPeerId === 'HOST') &&
       (cookedInHand || distToPlayer < ev.radius * 0.72) &&
       !hasWallBetween(this.map.grid, ev.x, ev.y, this.player.x, this.player.y)
@@ -3803,7 +4100,8 @@ export class IronblockEngine {
     }
     if (attackerPeerId && attackerPeerId !== 'HOST') {
       const thrower = this.coopClients.get(attackerPeerId);
-      if (thrower && !thrower.isDowned && !thrower.isSpectating) {
+      const clientHasPhd = thrower ? computePerkModifiers(thrower.perks).hasPhdFlopper : false;
+      if (thrower && !clientHasPhd && !thrower.isDowned && !thrower.isSpectating) {
         const dClient = cookedInHand ? 0 : Math.hypot(ev.x - thrower.x, ev.y - thrower.y);
         if (
           (cookedInHand || dClient < ev.radius * 0.72) &&
@@ -3817,6 +4115,7 @@ export class IronblockEngine {
       }
     }
 
+    let grenadeKills = 0;
     for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
       const dx = z.x - ev.x;
@@ -3839,6 +4138,7 @@ export class IronblockEngine {
           attackerPeerId
         );
         if (killed) {
+          grenadeKills += 1;
           this.zombies.splice(i, 1);
         } else if (shouldBecomeCrawler(z, dmg, this.wave)) {
           z.isCrawler = true;
@@ -3846,8 +4146,616 @@ export class IronblockEngine {
         }
       }
     }
+    this.spawnBurst(
+      ev.x,
+      ev.y - 20,
+      grenadeKills >= 3 ? 'KRA-KOOM!' : 'BOOM!',
+      '#fef08a',
+      '#f26419',
+      grenadeKills >= 2,
+      grenadeKills >= 3 ? 1.2 : 0.95
+    );
+    if (grenadeKills >= 3 && this.networkRole === 'SOLO') {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.032);
+    }
 
+    this.damageBarrelsInRadius(ev.x, ev.y, ev.radius, attackerPeerId);
     this.handleSecretWallBlastAt(ev.x, ev.y, ev.radius);
+  }
+
+  // =========================================================================
+  // SPRINT 11 "NEON OVERDRIVE" HELPERS
+  // =========================================================================
+
+  private spawnBurst(
+    x: number,
+    y: number,
+    text: string,
+    fillColor: string,
+    accentColor: string,
+    peak: boolean,
+    scale?: number
+  ): void {
+    this.nextBurstId = spawnComicBurst(this.comicBursts, this.nextBurstId, this.comicBurstMode, {
+      x,
+      y,
+      text,
+      fillColor,
+      accentColor,
+      peak,
+      scale,
+    });
+  }
+
+  private emitElementalFx(
+    kind: 'DEAD_WIRE' | 'BLAST_FURNACE' | 'CRYO_FREEZE' | 'BRAIN_ROT' | 'ELECTRIC_CHERRY' | 'PHD_FLOPPER',
+    x: number,
+    y: number,
+    radius: number,
+    color: string,
+    arcs?: Array<{ x0: number; y0: number; x1: number; y1: number }>
+  ): void {
+    this.shockwaveRings.push({
+      x,
+      y,
+      radius: radius * 0.18,
+      maxRadius: radius,
+      color,
+      life: 0.34,
+      maxLife: 0.34,
+    });
+    if (arcs) {
+      for (let i = 0; i < arcs.length; i++) {
+        const a = arcs[i];
+        this.elementalArcs.push({
+          x0: a.x0,
+          y0: a.y0,
+          x1: a.x1,
+          y1: a.y1,
+          color,
+          width: 2.6,
+          life: 0.22,
+          maxLife: 0.22,
+        });
+      }
+    }
+    if (this.networkRole === 'COOP_HOST') {
+      this.transport.broadcastEvent({
+        type: 'FX_ELEMENTAL',
+        kind,
+        x,
+        y,
+        radius,
+        color,
+        arcs,
+      });
+    }
+  }
+
+  private damageBarrelsInRadius(
+    x: number,
+    y: number,
+    radius: number,
+    attackerPeerId?: string,
+    excludeBarrelId?: string
+  ): void {
+    for (let i = 0; i < this.explosiveBarrels.length; i++) {
+      const b = this.explosiveBarrels[i];
+      if (b.state === 'EXPLODED' || b.id === excludeBarrelId) continue;
+      if (Math.hypot(b.x - x, b.y - y) <= radius + b.radius) {
+        const res = damageExplosiveBarrel(b, 999, true);
+        if (res === 'DETONATED') {
+          this.detonateExplosiveBarrel(b, attackerPeerId);
+        }
+      }
+    }
+  }
+
+  private detonateExplosiveBarrel(
+    barrel: ExplosiveBarrelEntity,
+    attackerPeerId?: string
+  ): void {
+    const pos = this.getSpatialPos(barrel.x, barrel.y);
+    this.audio.playCustomExplosion(pos, 1.0);
+    this.emitCoOpAudio('BARREL_EXPLODE', barrel.x, barrel.y);
+    this.gore.stampImpactMark(barrel.x, barrel.y, false);
+    this.napalmPools.push(createNapalmPool(this.nextEntityId++, barrel.x, barrel.y));
+
+    this.transientLights.push({
+      x: barrel.x,
+      y: barrel.y,
+      radius: 440,
+      rgb: [255, 130, 38],
+      intensity: 1.5,
+      life: 0.45,
+      maxLife: 0.45,
+      castShadows: true,
+      isExplosion: true,
+    });
+    for (let i = 0; i < 26; i++) {
+      const a = (Math.PI * 2 * i) / 26 + (Math.random() - 0.5) * 0.25;
+      const spd = 110 + Math.random() * 260;
+      this.particles.push({
+        x: barrel.x,
+        y: barrel.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 3.2 + Math.random() * 4.5,
+        color: i % 2 === 0 ? '#f97316' : '#fde047',
+        alpha: 0.95,
+        life: 0.28 + Math.random() * 0.25,
+        maxLife: 0.53,
+        drag: 4.8,
+        kind: 'spark',
+        rotation: a,
+        vRot: 0,
+        glow: true,
+      });
+    }
+    this.emitElementalFx('BLAST_FURNACE', barrel.x, barrel.y, 175, '#f97316');
+
+    const distToPlayer = Math.hypot(barrel.x - this.player.x, barrel.y - this.player.y);
+    addExplosionShakeImpulse(this.shakeState, distToPlayer, 640, 1.35);
+
+    const hostHasPhd = computePerkModifiers(this.perksState.owned).hasPhdFlopper;
+    if (
+      !hostHasPhd &&
+      distToPlayer < 125 &&
+      !hasWallBetween(this.map.grid, barrel.x, barrel.y, this.player.x, this.player.y)
+    ) {
+      this.hurtPlayer(28, barrel.x, barrel.y);
+    }
+
+    let barrelKills = 0;
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      const dx = z.x - barrel.x;
+      const dy = z.y - barrel.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 175 + z.radius && !hasWallBetween(this.map.grid, barrel.x, barrel.y, z.x, z.y)) {
+        const falloff = 1 - (dist / (175 + z.radius)) * 0.45;
+        const killed = this.damageZombie(
+          z,
+          420 * falloff,
+          Math.atan2(dy, dx),
+          2.2,
+          false,
+          false,
+          undefined,
+          attackerPeerId
+        );
+        if (killed) {
+          barrelKills += 1;
+          this.zombies.splice(i, 1);
+        }
+      }
+    }
+
+    this.spawnBurst(
+      barrel.x,
+      barrel.y - 22,
+      barrelKills >= 2 ? 'KRA-KOOM!' : 'KABOOM!',
+      '#fef08a',
+      '#dc2626',
+      true,
+      1.2
+    );
+    if (barrelKills >= 2 && this.networkRole === 'SOLO') {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.034);
+    }
+
+    this.damageBarrelsInRadius(barrel.x, barrel.y, 175, attackerPeerId, barrel.id);
+    this.handleSecretWallBlastAt(barrel.x, barrel.y, 175);
+  }
+
+  private triggerElectricCherryBurst(
+    x: number,
+    y: number,
+    emptyRatio: number,
+    ownerPeerId: string
+  ): void {
+    const radius = 115 + emptyRatio * 85;
+    const damage = 110 + emptyRatio * 185;
+    const pos = this.getSpatialPos(x, y);
+    this.audio.playElectricCherryBurst(pos);
+    this.emitCoOpAudio('ELECTRIC_CHERRY', x, y);
+
+    const arcs: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+    let hitCount = 0;
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      const dist = Math.hypot(z.x - x, z.y - y);
+      if (dist > radius + z.radius) continue;
+      if (hasWallBetween(this.map.grid, x, y, z.x, z.y)) continue;
+      hitCount += 1;
+      z.electricStunTimer = Math.max(z.electricStunTimer ?? 0, z.isBoss ? 1.1 : 2.8);
+      arcs.push({ x0: x, y0: y, x1: z.x, y1: z.y });
+      const killed = this.damageZombie(
+        z,
+        damage,
+        Math.atan2(z.y - y, z.x - x),
+        1.25,
+        true,
+        false,
+        undefined,
+        ownerPeerId
+      );
+      if (killed) {
+        this.zombies.splice(i, 1);
+      }
+    }
+
+    this.emitElementalFx('ELECTRIC_CHERRY', x, y, radius, '#38bdf8', arcs);
+    this.transientLights.push({
+      x,
+      y,
+      radius: radius * 1.4,
+      rgb: [56, 189, 248],
+      intensity: 1.35,
+      life: 0.3,
+      maxLife: 0.3,
+      castShadows: false,
+    });
+    if (hitCount > 0) {
+      this.spawnBurst(x, y - 24, 'ZAP!', '#e0f2fe', '#0284c7', hitCount >= 3, 1.05);
+    }
+  }
+
+  private triggerPhdFlopperDiveBoom(
+    x: number,
+    y: number,
+    ownerPeerId: string
+  ): void {
+    const radius = 175;
+    const pos = this.getSpatialPos(x, y);
+    this.audio.playPhdFlopperBoom(pos);
+    this.emitCoOpAudio('PHD_BOOM', x, y);
+    this.emitElementalFx('PHD_FLOPPER', x, y, radius, '#a855f7');
+    addExplosionShakeImpulse(this.shakeState, Math.hypot(x - this.player.x, y - this.player.y), 560, 1.2);
+
+    this.transientLights.push({
+      x,
+      y,
+      radius: 360,
+      rgb: [168, 85, 247],
+      intensity: 1.45,
+      life: 0.42,
+      maxLife: 0.42,
+      castShadows: false,
+      isExplosion: true,
+    });
+    for (let i = 0; i < 22; i++) {
+      const a = (Math.PI * 2 * i) / 22;
+      const spd = 120 + Math.random() * 210;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 3 + Math.random() * 4,
+        color: i % 2 === 0 ? '#c084fc' : '#f472b6',
+        alpha: 0.95,
+        life: 0.25 + Math.random() * 0.22,
+        maxLife: 0.47,
+        drag: 5.0,
+        kind: 'plasma',
+        rotation: a,
+        vRot: 0,
+        glow: true,
+      });
+    }
+
+    let diveKills = 0;
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      const dx = z.x - x;
+      const dy = z.y - y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= radius + z.radius && !hasWallBetween(this.map.grid, x, y, z.x, z.y)) {
+        const falloff = 1 - (dist / (radius + z.radius)) * 0.4;
+        const killed = this.damageZombie(
+          z,
+          550 * falloff,
+          Math.atan2(dy, dx),
+          2.2,
+          true,
+          false,
+          undefined,
+          ownerPeerId
+        );
+        if (killed) {
+          diveKills += 1;
+          this.zombies.splice(i, 1);
+        }
+      }
+    }
+
+    this.spawnBurst(x, y - 26, 'KRA-KOOM!', '#f5d0fe', '#9333ea', true, 1.24);
+    if (diveKills >= 2 && this.networkRole === 'SOLO') {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.034);
+    }
+    this.damageBarrelsInRadius(x, y, radius, ownerPeerId);
+    this.handleSecretWallBlastAt(x, y, radius);
+  }
+
+  private tryProcElementalAmmoMod(
+    mod: ElementalAmmoMod,
+    weaponId: WeaponId,
+    target: Zombie,
+    ownerPeerId: string
+  ): void {
+    const cooldowns =
+      ownerPeerId === 'HOST'
+        ? this.ammoModCooldowns
+        : this.coopClients.get(ownerPeerId)?.ammoModCooldowns;
+    if (!cooldowns) return;
+    if ((cooldowns[weaponId] ?? 0) > 0) return;
+
+    const meta = ELEMENTAL_MOD_META[mod];
+    cooldowns[weaponId] = meta.cooldownSec;
+
+    const pos = this.getSpatialPos(target.x, target.y);
+    this.audio.playElementalModProc(mod, pos);
+    this.emitCoOpAudio('ELEMENTAL_PROC', target.x, target.y, mod);
+    this.spawnBurst(target.x, target.y - 24, meta.burstWord, '#ffffff', meta.color, true, 1.12);
+
+    this.transientLights.push({
+      x: target.x,
+      y: target.y,
+      radius: 260,
+      rgb: meta.rgb,
+      intensity: 1.3,
+      life: 0.36,
+      maxLife: 0.36,
+      castShadows: false,
+    });
+
+    if (mod === 'DEAD_WIRE') {
+      const chainTargets: Zombie[] = [target];
+      let prev = target;
+      const arcs: Array<{ x0: number; y0: number; x1: number; y1: number }> = [];
+      for (let hop = 0; hop < 3; hop++) {
+        let best: Zombie | null = null;
+        let bestDist = 215;
+        for (let i = 0; i < this.zombies.length; i++) {
+          const cand = this.zombies[i];
+          if (cand.hp <= 0 || chainTargets.includes(cand)) continue;
+          const d = Math.hypot(cand.x - prev.x, cand.y - prev.y);
+          if (d < bestDist) {
+            bestDist = d;
+            best = cand;
+          }
+        }
+        if (!best) break;
+        arcs.push({ x0: prev.x, y0: prev.y, x1: best.x, y1: best.y });
+        chainTargets.push(best);
+        prev = best;
+      }
+      this.emitElementalFx('DEAD_WIRE', target.x, target.y, 160, meta.color, arcs);
+      for (let i = 0; i < chainTargets.length; i++) {
+        const cz = chainTargets[i];
+        cz.electricStunTimer = Math.max(cz.electricStunTimer ?? 0, cz.isBoss ? 1.2 : 3.2);
+        const dmg = cz.isBoss ? 220 : Math.max(420, cz.maxHp * 0.9);
+        const killed = this.damageZombie(cz, dmg, 0, 1.5, true, true, undefined, ownerPeerId);
+        if (killed) {
+          const idx = this.zombies.findIndex((c) => c.id === cz.id);
+          if (idx !== -1) this.zombies.splice(idx, 1);
+        }
+      }
+    } else if (mod === 'BLAST_FURNACE') {
+      this.emitElementalFx('BLAST_FURNACE', target.x, target.y, 165, meta.color);
+      for (let i = 0; i < this.zombies.length; i++) {
+        const cz = this.zombies[i];
+        if (Math.hypot(cz.x - target.x, cz.y - target.y) <= 165 + cz.radius) {
+          cz.burnTimer = Math.max(cz.burnTimer ?? 0, 4.5);
+          cz.burnTickTimer = 0.2;
+          cz.isBurning = true;
+        }
+      }
+    } else if (mod === 'CRYO_FREEZE') {
+      this.emitElementalFx('CRYO_FREEZE', target.x, target.y, 155, meta.color);
+      for (let i = 0; i < this.zombies.length; i++) {
+        const cz = this.zombies[i];
+        if (Math.hypot(cz.x - target.x, cz.y - target.y) <= 155 + cz.radius) {
+          cz.frozenTimer = Math.max(cz.frozenTimer ?? 0, cz.isBoss ? 2.6 : 5.2);
+        }
+      }
+    } else if (mod === 'BRAIN_ROT') {
+      this.emitElementalFx('BRAIN_ROT', target.x, target.y, 125, meta.color);
+      if (!target.isBoss) {
+        target.turnedTimer = 12.0;
+        target.hp = Math.max(target.hp, target.maxHp * 1.5);
+      } else {
+        this.damageZombie(target, 320, 0, 1.4, true, true, undefined, ownerPeerId);
+      }
+    }
+  }
+
+  private tryThrowMonkeyBomb(): void {
+    if (!this.monkeyBombsUnlocked || this.monkeyBombsCount <= 0) {
+      if (this.monkeyBombsUnlocked) {
+        this.showStatusBanner('NO MONKEY BOMBS LEFT — FIND MAX AMMO');
+      }
+      return;
+    }
+    this.monkeyBombsCount -= 1;
+    const upgraded = Boolean(this.weapons[this.activeWeaponId]?.packAPunched);
+    const monkey = spawnMonkeyBomb(
+      this.nextEntityId++,
+      this.player.x + Math.cos(this.player.angle) * 18,
+      this.player.y + Math.sin(this.player.angle) * 18,
+      this.player.angle,
+      upgraded,
+      'HOST'
+    );
+    this.monkeyBombs.push(monkey);
+    const pos = this.getSpatialPos(monkey.x, monkey.y);
+    this.audio.playMonkeyThrow(upgraded, pos);
+    this.emitCoOpAudio('MONKEY_THROW', monkey.x, monkey.y, upgraded ? 'UPG' : '');
+    this.pushHudSnapshot();
+  }
+
+  private tryThrowMonkeyBombForClient(actor: CoOpClientActor): void {
+    if (!actor.monkeyBombsUnlocked || actor.monkeyBombs <= 0) return;
+    actor.monkeyBombs -= 1;
+    const upgraded = Boolean(actor.weapons[actor.activeWeaponId]?.packAPunched);
+    const monkey = spawnMonkeyBomb(
+      this.nextEntityId++,
+      actor.x + Math.cos(actor.angle) * 18,
+      actor.y + Math.sin(actor.angle) * 18,
+      actor.angle,
+      upgraded,
+      actor.peerId
+    );
+    this.monkeyBombs.push(monkey);
+    const pos = this.getSpatialPos(monkey.x, monkey.y);
+    this.audio.playMonkeyThrow(upgraded, pos);
+    this.emitCoOpAudio('MONKEY_THROW', monkey.x, monkey.y, upgraded ? 'UPG' : '');
+  }
+
+  private handleMonkeyBombExplosion(exp: {
+    id: number;
+    x: number;
+    y: number;
+    radius: number;
+    maxDamage: number;
+    upgraded: boolean;
+    ownerPeerId?: string;
+  }): void {
+    const pos = this.getSpatialPos(exp.x, exp.y);
+    this.audio.playMonkeyExplode(exp.id, exp.upgraded, pos);
+    this.emitCoOpAudio('MONKEY_EXPLODE', exp.x, exp.y, `${exp.id}:${exp.upgraded ? '1' : '0'}`);
+    this.gore.stampImpactMark(exp.x, exp.y, exp.upgraded);
+
+    this.transientLights.push({
+      x: exp.x,
+      y: exp.y,
+      radius: 520,
+      rgb: exp.upgraded ? [192, 132, 252] : [255, 165, 56],
+      intensity: 1.65,
+      life: 0.52,
+      maxLife: 0.52,
+      castShadows: true,
+      isExplosion: true,
+    });
+    for (let i = 0; i < 34; i++) {
+      const a = (Math.PI * 2 * i) / 34 + (Math.random() - 0.5) * 0.2;
+      const spd = 130 + Math.random() * 290;
+      this.particles.push({
+        x: exp.x,
+        y: exp.y,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        size: 3.4 + Math.random() * 4.8,
+        color: exp.upgraded
+          ? i % 2 === 0
+            ? '#c084fc'
+            : '#f0abfc'
+          : i % 2 === 0
+            ? '#f97316'
+            : '#fef08a',
+        alpha: 0.96,
+        life: 0.3 + Math.random() * 0.26,
+        maxLife: 0.56,
+        drag: 4.5,
+        kind: exp.upgraded ? 'plasma' : 'spark',
+        rotation: a,
+        vRot: 0,
+        glow: true,
+      });
+    }
+    this.emitElementalFx(
+      exp.upgraded ? 'PHD_FLOPPER' : 'BLAST_FURNACE',
+      exp.x,
+      exp.y,
+      exp.radius,
+      exp.upgraded ? '#c084fc' : '#f59e0b'
+    );
+
+    const distToPlayer = Math.hypot(exp.x - this.player.x, exp.y - this.player.y);
+    addExplosionShakeImpulse(this.shakeState, distToPlayer, 720, 1.5);
+
+    let monkeyKills = 0;
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
+      const z = this.zombies[i];
+      const dx = z.x - exp.x;
+      const dy = z.y - exp.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist <= exp.radius + z.radius && !hasWallBetween(this.map.grid, exp.x, exp.y, z.x, z.y)) {
+        const falloff = 1 - (dist / (exp.radius + z.radius)) * 0.35;
+        const killed = this.damageZombie(
+          z,
+          exp.maxDamage * falloff,
+          Math.atan2(dy, dx),
+          2.6,
+          exp.upgraded,
+          false,
+          undefined,
+          exp.ownerPeerId
+        );
+        if (killed) {
+          monkeyKills += 1;
+          this.zombies.splice(i, 1);
+        }
+      }
+    }
+
+    this.spawnBurst(
+      exp.x,
+      exp.y - 26,
+      monkeyKills >= 4 ? 'MEGA-BOOM!' : 'KRA-KOOM!',
+      '#fef08a',
+      exp.upgraded ? '#9333ea' : '#dc2626',
+      true,
+      1.3
+    );
+    if (monkeyKills >= 2 && this.networkRole === 'SOLO') {
+      this.hitstopTimer = Math.max(this.hitstopTimer, 0.038);
+    }
+
+    this.damageBarrelsInRadius(exp.x, exp.y, exp.radius, exp.ownerPeerId);
+    this.handleSecretWallBlastAt(exp.x, exp.y, exp.radius);
+  }
+
+  private triggerTacticalPing(
+    ownerPeerId: string,
+    ownerName: string,
+    color: string,
+    worldX: number,
+    worldY: number
+  ): void {
+    const resolved = resolveContextualPing(worldX, worldY, {
+      doors: this.mapProgression.doors,
+      fuses: this.mapProgression.fuses,
+      perks: this.perksState.machines,
+      mysteryBoxSpots: this.mysteryBoxState.spots,
+      packAPunch: this.packAPunchMachine,
+      zombies: this.zombies,
+    });
+    // Replace any existing ping from the same player so each player owns 1 crisp ping
+    for (let i = this.tacticalPings.length - 1; i >= 0; i--) {
+      if (this.tacticalPings[i].ownerPeerId === ownerPeerId) {
+        this.tacticalPings.splice(i, 1);
+      }
+    }
+    const ownerSlot =
+      ownerPeerId === 'HOST' ? 0 : (this.coopClients.get(ownerPeerId)?.slot ?? 0);
+    this.tacticalPings.push({
+      id: this.nextEntityId++,
+      x: resolved.x,
+      y: resolved.y,
+      kind: resolved.kind,
+      label: resolved.label,
+      ownerName,
+      ownerSlot,
+      ownerPeerId,
+      color: resolved.kind === 'BOSS' ? '#ef4444' : color,
+      life: TACTICAL_PING_TTL,
+      maxLife: TACTICAL_PING_TTL,
+    });
+    this.audio.playTacticalPing(this.getSpatialPos(resolved.x, resolved.y));
+    this.emitCoOpAudio('TACTICAL_PING', resolved.x, resolved.y);
+    this.pushHudSnapshot();
   }
 
   private hurtPlayer(amount: number, sourceX?: number, sourceY?: number): void {
@@ -3933,6 +4841,8 @@ export class IronblockEngine {
         this.phase = 'GAME_OVER';
         this.saveBestWave(this.wave);
         clearControlsBuffer(this.controls);
+        this.audio.setBrownoutLoop(false);
+        this.audio.stopAllMonkeyAudio();
         this.audio.playGameOver();
       }
     }
@@ -3991,6 +4901,8 @@ export class IronblockEngine {
       this.phase = 'GAME_OVER';
       this.saveBestWave(this.wave);
       clearControlsBuffer(this.controls);
+      this.audio.setBrownoutLoop(false);
+      this.audio.stopAllMonkeyAudio();
       this.audio.playGameOver();
       this.emitCoOpAudio('GAME_OVER');
       this.transport.broadcastSnapshot(this.buildCoOpWorldSnapshot());
@@ -4376,6 +5288,38 @@ export class IronblockEngine {
       perkMods.staminaDurationMult
     );
 
+    // Sprint 11 timers: reticle bloom decay, elemental mod cooldowns, PhD dive boom, multikill window
+    this.reticleBloom = Math.max(0, this.reticleBloom - dt * 28);
+    if (this.critBurstCooldown > 0) this.critBurstCooldown = Math.max(0, this.critBurstCooldown - dt);
+    if (this.phdDiveCooldown > 0) this.phdDiveCooldown = Math.max(0, this.phdDiveCooldown - dt);
+    if (this.multikillWindowTimer > 0) {
+      this.multikillWindowTimer -= dt;
+      if (this.multikillWindowTimer <= 0) this.multikillCount = 0;
+    }
+    for (let wi = 0; wi < WEAPON_ORDER.length; wi++) {
+      const wid = WEAPON_ORDER[wi];
+      const cd = this.ammoModCooldowns[wid] ?? 0;
+      if (cd > 0) this.ammoModCooldowns[wid] = Math.max(0, cd - dt);
+    }
+
+    if (this.isSprinting && isMoving) {
+      this.sprintHoldSec += dt;
+    } else {
+      if (
+        this.wasSprintingLastFrame &&
+        this.sprintHoldSec >= 0.72 &&
+        perkMods.hasPhdFlopper &&
+        this.phdDiveCooldown <= 0 &&
+        !this.isDowned &&
+        !this.hostIsSpectating
+      ) {
+        this.phdDiveCooldown = 3.5;
+        this.triggerPhdFlopperDiveBoom(this.player.x, this.player.y, 'HOST');
+      }
+      this.sprintHoldSec = 0;
+    }
+    this.wasSprintingLastFrame = this.isSprinting && isMoving;
+
     const prevPlayerStep = Math.floor(this.player.walkPhase / Math.PI);
     if (isMoving) {
       this.player.walkPhase += dt * (this.isSprinting ? 15 : 11);
@@ -4486,11 +5430,12 @@ export class IronblockEngine {
       }
     }
 
-    // 5. Camera smooth follow with subtle aim-lead peeking into the dark
+    // 5. Camera smooth follow with enhanced flashlight aim-lead peeking into the dark
     let camFocusX = this.player.x;
     let camFocusY = this.player.y;
-    let camLeadX = Math.cos(this.player.angle) * 62;
-    let camLeadY = Math.sin(this.player.angle) * 62;
+    const lookAheadDist = input.aimOverrideAngle !== null && !input.firing ? 56 : 102;
+    let camLeadX = Math.cos(this.player.angle) * lookAheadDist;
+    let camLeadY = Math.sin(this.player.angle) * lookAheadDist;
     if (this.hostIsSpectating) {
       const livingClients = Array.from(this.coopClients.values()).filter(
         (a) => !a.isSpectating && !a.isDowned
@@ -4501,24 +5446,32 @@ export class IronblockEngine {
         this.hostSpectateSlot = spectated.slot;
         camFocusX = spectated.x;
         camFocusY = spectated.y;
-        camLeadX = Math.cos(spectated.angle) * 48;
-        camLeadY = Math.sin(spectated.angle) * 48;
+        camLeadX = Math.cos(spectated.angle) * 62;
+        camLeadY = Math.sin(spectated.angle) * 62;
       }
     }
     const desiredCamX = camFocusX + camLeadX - this.viewWidth / 2;
     const desiredCamY = camFocusY + camLeadY - this.viewHeight / 2;
-    this.camX += (desiredCamX - this.camX) * Math.min(1, dt * 7.5);
-    this.camY += (desiredCamY - this.camY) * Math.min(1, dt * 7.5);
+    this.camX += (desiredCamX - this.camX) * Math.min(1, dt * 6.8);
+    this.camY += (desiredCamY - this.camY) * Math.min(1, dt * 6.8);
     this.camX = Math.max(-80, Math.min(MAP_WIDTH - this.viewWidth + 80, this.camX));
     this.camY = Math.max(-80, Math.min(MAP_HEIGHT - this.viewHeight + 80, this.camY));
 
     this.updateRecoilSprings(dt);
 
     // 6. Update flow field periodically so zombies navigate around prison corridors cleanly
+    //    Active landed Monkey Bombs hijack zombie navigation flow!
     this.flowTimer -= dt;
     if (this.flowTimer <= 0) {
       this.flowTimer = 0.16;
-      if (this.networkRole === 'COOP_HOST') {
+      const landedMonkeys = this.monkeyBombs.filter((m) => m.landed);
+      if (landedMonkeys.length > 0) {
+        computeMultiSourceFlowField(
+          this.map.grid,
+          landedMonkeys.map((m) => ({ x: m.x, y: m.y })),
+          this.flowField
+        );
+      } else if (this.networkRole === 'COOP_HOST') {
         const targets = this.getStandingTargets();
         if (targets.length > 0) {
           computeMultiSourceFlowField(this.map.grid, targets, this.flowField);
@@ -4698,9 +5651,11 @@ export class IronblockEngine {
       }
     }
 
-    // 9. Update Zombies & Bosses (flow-field pathing + separation + boss slam/lockdown/shock bolts)
-    for (let i = 0; i < this.zombies.length; i++) {
+    // 9. Update Zombies & Bosses (flow-field pathing + separation + elemental effects + Monkey lure + Brain Rot)
+    const landedMonkeysNow = this.monkeyBombs.filter((m) => m.landed);
+    for (let i = this.zombies.length - 1; i >= 0; i--) {
       const z = this.zombies[i];
+      if (!z) continue;
       if (z.hitFlash > 0) z.hitFlash = Math.max(0, z.hitFlash - dt);
       if (z.stagger > 0) z.stagger = Math.max(0, z.stagger - dt);
       if (z.attackCooldown > 0) z.attackCooldown = Math.max(0, z.attackCooldown - dt);
@@ -4708,10 +5663,110 @@ export class IronblockEngine {
       if (z.shockCooldown !== undefined && z.shockCooldown > 0) z.shockCooldown = Math.max(0, z.shockCooldown - dt);
       if (z.lockdownCooldown !== undefined && z.lockdownCooldown > 0) z.lockdownCooldown = Math.max(0, z.lockdownCooldown - dt);
 
+      // Elemental status timers (Cryo Freeze, Electric Stun, Blast Furnace Burn, Brain Rot)
+      if (z.frozenTimer && z.frozenTimer > 0) {
+        z.frozenTimer = Math.max(0, z.frozenTimer - dt);
+      }
+      if (z.electricStunTimer && z.electricStunTimer > 0) {
+        z.electricStunTimer = Math.max(0, z.electricStunTimer - dt);
+      }
+      if (z.burnTimer && z.burnTimer > 0) {
+        z.burnTimer = Math.max(0, z.burnTimer - dt);
+        z.burnTickTimer = (z.burnTickTimer ?? 0.35) - dt;
+        if (z.burnTickTimer <= 0) {
+          z.burnTickTimer = 0.35;
+          const killedByBurn = this.damageZombie(z, 34, z.angle, 0.5, false, false, undefined, 'HOST');
+          if (killedByBurn) {
+            this.zombies.splice(i, 1);
+            continue;
+          }
+        }
+        if (z.burnTimer <= 0) z.isBurning = false;
+      }
+
+      // Brain Rot berserk ally behavior: hunt nearest non-turned zombie and explode on expiry!
+      if (z.turnedTimer && z.turnedTimer > 0) {
+        z.turnedTimer -= dt;
+        if (z.turnedTimer <= 0) {
+          z.turnedTimer = 0;
+          this.emitElementalFx('BRAIN_ROT', z.x, z.y, 130, '#a3e635');
+          this.audio.playElementalModProc('BRAIN_ROT', this.getSpatialPos(z.x, z.y));
+          for (let oi = this.zombies.length - 1; oi >= 0; oi--) {
+            const oz = this.zombies[oi];
+            if (oz.id === z.id) continue;
+            if (Math.hypot(oz.x - z.x, oz.y - z.y) <= 130 + oz.radius) {
+              const k = this.damageZombie(oz, 420, Math.atan2(oz.y - z.y, oz.x - z.x), 1.8, true, false, undefined, 'HOST');
+              if (k) {
+                this.zombies.splice(oi, 1);
+                if (oi < i) i -= 1;
+              }
+            }
+          }
+          const selfKilled = this.damageZombie(z, z.hp + 50, z.angle, 1.8, true, false, undefined, 'HOST');
+          if (selfKilled) {
+            const curIdx = this.zombies.findIndex((c) => c.id === z.id);
+            if (curIdx !== -1) this.zombies.splice(curIdx, 1);
+          }
+          continue;
+        }
+        // Steer turned zombie toward nearest enemy zombie
+        let prey: Zombie | null = null;
+        let bestPreyD = 480;
+        for (let pi = 0; pi < this.zombies.length; pi++) {
+          const cand = this.zombies[pi];
+          if (cand.id === z.id || (cand.turnedTimer && cand.turnedTimer > 0)) continue;
+          const d = Math.hypot(cand.x - z.x, cand.y - z.y);
+          if (d < bestPreyD) {
+            bestPreyD = d;
+            prey = cand;
+          }
+        }
+        if (prey) {
+          const dxPrey = prey.x - z.x;
+          const dyPrey = prey.y - z.y;
+          const ang = Math.atan2(dyPrey, dxPrey);
+          z.angle = ang;
+          if (bestPreyD <= z.radius + prey.radius + 16) {
+            if (z.attackCooldown <= 0) {
+              z.attackCooldown = 0.65;
+              const k = this.damageZombie(prey, 280, ang, 1.6, true, true, undefined, 'HOST');
+              if (k) {
+                const pIdx = this.zombies.findIndex((c) => c.id === prey!.id);
+                if (pIdx !== -1) {
+                  this.zombies.splice(pIdx, 1);
+                  if (pIdx < i) i -= 1;
+                }
+              }
+            }
+          } else {
+            const sp = z.speed * 1.25;
+            z.vx = Math.cos(ang) * sp;
+            z.vy = Math.sin(ang) * sp;
+            const res = resolveMapCollision(this.map.grid, z.x + z.vx * dt, z.y + z.vy * dt, z.radius);
+            z.x = res.x;
+            z.y = res.y;
+            z.walkPhase += dt * (sp / 14);
+          }
+        }
+        continue;
+      }
+
+      // Check if lured by a landed Monkey Bomb (overrides player target!)
+      let lureMonkey: MonkeyBombEntity | null = null;
+      let lureDist = Number.POSITIVE_INFINITY;
+      for (let mi = 0; mi < landedMonkeysNow.length; mi++) {
+        const m = landedMonkeysNow[mi];
+        const md = Math.hypot(m.x - z.x, m.y - z.y);
+        if (md <= m.lureRadius && md < lureDist) {
+          lureDist = md;
+          lureMonkey = m;
+        }
+      }
+
       const target = this.getNearestStandingTarget(z.x, z.y);
-      const dxP = target.x - z.x;
-      const dyP = target.y - z.y;
-      const distP = target.dist;
+      const dxP = lureMonkey ? lureMonkey.x - z.x : target.x - z.x;
+      const dyP = lureMonkey ? lureMonkey.y - z.y : target.y - z.y;
+      const distP = lureMonkey ? lureDist : target.dist;
 
       // Boss Machine Lockdown ability when passing Perk/Box/PaP
       if (z.isBoss && (z.lockdownCooldown ?? 0) <= 0) {
@@ -4876,7 +5931,7 @@ export class IronblockEngine {
           }
           z.attackCooldown = z.archetype === 'RUNNER' ? 0.65 : 0.95;
         }
-      } else if (distP <= z.attackRange && z.attackCooldown <= 0 && !blockedFromPlayer) {
+      } else if (!lureMonkey && distP <= z.attackRange && z.attackCooldown <= 0 && !blockedFromPlayer) {
         z.attackWindup = z.attackWindupDuration;
         const atkPos = this.getSpatialPos(z.x, z.y);
         if (z.archetype === 'HELLHOUND') {
@@ -4889,8 +5944,11 @@ export class IronblockEngine {
         // Steer via flow field when far, direct chase when close
         let steerX = dxP / (distP || 1);
         let steerY = dyP / (distP || 1);
-
-        if (distP > 130) {
+        if (lureMonkey && distP <= 30) {
+          // Zombies swarm and dance impatiently around the ringing Monkey Bomb!
+          steerX = -dyP / (distP || 1) * 0.4;
+          steerY = dxP / (distP || 1) * 0.4;
+        } else if (distP > 130) {
           const zc = Math.max(0, Math.min(MAP_COLS - 1, Math.floor(z.x / TILE_SIZE)));
           const zr = Math.max(0, Math.min(MAP_ROWS - 1, Math.floor(z.y / TILE_SIZE)));
           let bestDist = this.flowField[zr * MAP_COLS + zc];
@@ -4945,7 +6003,14 @@ export class IronblockEngine {
         }
 
         const sLen = Math.hypot(steerX, steerY) || 1;
-        const speedMult = z.stagger > 0 ? 0.3 : 1.0;
+        const speedMult =
+          (z.electricStunTimer && z.electricStunTimer > 0)
+            ? 0.08
+            : (z.frozenTimer && z.frozenTimer > 0)
+              ? 0.4
+              : z.stagger > 0
+                ? 0.3
+                : 1.0;
         const desiredVx = (steerX / sLen) * z.speed * speedMult;
         const desiredVy = (steerY / sLen) * z.speed * speedMult;
         z.vx += (desiredVx - z.vx) * Math.min(1, dt * 8);
@@ -5078,6 +6143,9 @@ export class IronblockEngine {
             w.ammoInMag = spec.magSize;
             w.ammoReserve = spec.maxReserve;
           }
+          if (this.monkeyBombsUnlocked) {
+            this.monkeyBombsCount = MAX_MONKEY_BOMBS;
+          }
           this.reloading = false;
           this.reloadTimer = 0;
           for (const actor of this.coopClients.values()) {
@@ -5088,9 +6156,18 @@ export class IronblockEngine {
               w.ammoInMag = spec.magSize;
               w.ammoReserve = spec.maxReserve;
             }
+            if (actor.monkeyBombsUnlocked) {
+              actor.monkeyBombs = MAX_MONKEY_BOMBS;
+            }
             actor.reloading = false;
             actor.reloadTimer = 0;
           }
+        } else if (ev.kind === 'EMPTY_PERK_BOTTLE') {
+          this.perksState.maxSlots = Math.min(ABSOLUTE_MAX_PERK_SLOTS, this.perksState.maxSlots + 1);
+          for (const actor of this.coopClients.values()) {
+            actor.maxPerkSlots = Math.min(ABSOLUTE_MAX_PERK_SLOTS, actor.maxPerkSlots + 1);
+          }
+          this.spawnBurst(ev.x, ev.y - 20, '+1 PERK SLOT!', '#fde047', '#f59e0b', true, 1.15);
         } else if (ev.kind === 'NUKE') {
           this.nukeFlashAlpha = 1.0;
           this.addPoints(400 * mult);
@@ -5240,6 +6317,80 @@ export class IronblockEngine {
       } else if (ev.type === 'READY' || ev.type === 'EXPIRED') {
         this.pushHudSnapshot();
       }
+    }
+
+    // 9e2. Sprint 11 Updates: Explosive Barrels, Napalm Pools, Monkey Bombs, Tactical Pings, Comic/Elemental FX, Brownout
+    const barrelDetonations = updateExplosiveBarrels(this.explosiveBarrels, dt);
+    for (let bi = 0; bi < barrelDetonations.length; bi++) {
+      const bd = barrelDetonations[bi];
+      const barrel = this.explosiveBarrels.find((b) => b.id === bd.id);
+      if (barrel) {
+        this.detonateExplosiveBarrel(barrel, 'HOST');
+      }
+    }
+
+    const napalmTicks = updateNapalmPools(this.napalmPools, dt);
+    for (let ni = 0; ni < napalmTicks.length; ni++) {
+      const nt = napalmTicks[ni];
+      for (let zi = this.zombies.length - 1; zi >= 0; zi--) {
+        const z = this.zombies[zi];
+        if (Math.hypot(z.x - nt.x, z.y - nt.y) <= nt.radius + z.radius) {
+          z.isBurning = true;
+          const killed = this.damageZombie(z, nt.damage, z.angle, 0.5, false, false, undefined, 'HOST');
+          if (killed) this.zombies.splice(zi, 1);
+        }
+      }
+      if (
+        !perkMods.hasPhdFlopper &&
+        !this.isDowned &&
+        !this.hostIsSpectating &&
+        Math.hypot(this.player.x - nt.x, this.player.y - nt.y) <= nt.radius
+      ) {
+        this.hurtPlayer(6, nt.x, nt.y);
+      }
+      for (const actor of this.coopClients.values()) {
+        if (
+          !computePerkModifiers(actor.perks).hasPhdFlopper &&
+          !actor.isDowned &&
+          !actor.isSpectating &&
+          Math.hypot(actor.x - nt.x, actor.y - nt.y) <= nt.radius
+        ) {
+          this.hurtClientActor(actor, 6, nt.x, nt.y);
+        }
+      }
+    }
+
+    const monkeyRes = updateMonkeyBombs(this.monkeyBombs, dt, this.map.grid);
+    for (let mi = 0; mi < monkeyRes.landed.length; mi++) {
+      const m = monkeyRes.landed[mi];
+      this.audio.playMonkeyLandAndLure(m.id, m.upgraded, this.getSpatialPos(m.x, m.y));
+      this.emitCoOpAudio('MONKEY_LAND', m.x, m.y, `${m.id}:${m.upgraded ? '1' : '0'}`);
+    }
+    for (let mi = 0; mi < monkeyRes.screams.length; mi++) {
+      const m = monkeyRes.screams[mi];
+      this.audio.playMonkeyScream(m.upgraded, this.getSpatialPos(m.x, m.y));
+      this.emitCoOpAudio('MONKEY_SCREAM', m.x, m.y, m.upgraded ? '1' : '0');
+    }
+    for (let mi = 0; mi < monkeyRes.explosions.length; mi++) {
+      this.handleMonkeyBombExplosion(monkeyRes.explosions[mi]);
+    }
+
+    updateTacticalPings(this.tacticalPings, dt);
+    updateComicAndElementalFx(this.comicBursts, this.elementalArcs, this.shockwaveRings, dt);
+
+    const brownoutEv = updateBrownoutState(this.brownoutState, dt);
+    if (brownoutEv === 'STARTED') {
+      this.audio.playBrownoutStart();
+      this.audio.setBrownoutLoop(true);
+      this.emitCoOpAudio('BROWNOUT_START');
+      this.showStatusBanner('GENERATOR BROWNOUT · EMERGENCY POWER ONLY (20s)!');
+      this.pushHudSnapshot();
+    } else if (brownoutEv === 'ENDED') {
+      this.audio.setBrownoutLoop(false);
+      this.audio.playBrownoutRestore();
+      this.emitCoOpAudio('BROWNOUT_END');
+      this.showStatusBanner('GENERATOR ONLINE · LIGHTS RESTORED!');
+      this.pushHudSnapshot();
     }
 
     // 9f. Update Electric Traps arcs & zombie/player zapping
@@ -5538,6 +6689,12 @@ export class IronblockEngine {
       actor.muzzleKick = Math.max(0, actor.muzzleKick - dt * 38);
       actor.fireCooldown = Math.max(0, actor.fireCooldown - dt);
       actor.fireHeat = Math.max(0, actor.fireHeat - dt * 1.45);
+      if (actor.phdDiveCooldown > 0) actor.phdDiveCooldown = Math.max(0, actor.phdDiveCooldown - dt);
+      for (let wi = 0; wi < WEAPON_ORDER.length; wi++) {
+        const wid = WEAPON_ORDER[wi];
+        const cd = actor.ammoModCooldowns[wid] ?? 0;
+        if (cd > 0) actor.ammoModCooldowns[wid] = Math.max(0, cd - dt);
+      }
 
       const actions = actor.pendingActions.splice(0, actor.pendingActions.length);
       for (const act of actions) {
@@ -5549,9 +6706,13 @@ export class IronblockEngine {
               const sp = getEffectiveWeaponSpec(actor.activeWeaponId, w.packAPunched);
               if (w.ammoInMag < sp.magSize && w.ammoReserve > 0) {
                 const perkMods = computePerkModifiers(actor.perks);
+                const emptyRatio = Math.max(0.35, Math.min(1, 1 - w.ammoInMag / Math.max(1, sp.magSize)));
                 actor.reloadDuration = Math.max(0.35, sp.reloadTime * perkMods.reloadTimeMult);
                 actor.reloading = true;
                 actor.reloadTimer = actor.reloadDuration;
+                if (perkMods.hasElectricCherry && !actor.isDowned) {
+                  this.triggerElectricCherryBurst(actor.x, actor.y, emptyRatio, actor.peerId);
+                }
               }
             }
             break;
@@ -5562,6 +6723,21 @@ export class IronblockEngine {
           case 'KNIFE':
             if (!actor.isDowned) this.tryKnifeMeleeForClient(actor);
             break;
+          case 'MONKEY_THROW':
+            if (!actor.isDowned) this.tryThrowMonkeyBombForClient(actor);
+            break;
+          case 'PING': {
+            const px =
+              typeof actor.lastInput.pingWorldX === 'number'
+                ? actor.lastInput.pingWorldX
+                : actor.x + Math.cos(actor.angle) * 160;
+            const py =
+              typeof actor.lastInput.pingWorldY === 'number'
+                ? actor.lastInput.pingWorldY
+                : actor.y + Math.sin(actor.angle) * 160;
+            this.triggerTacticalPing(actor.peerId, actor.name, actor.color, px, py);
+            break;
+          }
           case 'GRENADE_THROW':
             if (!actor.isDowned) {
               throwCookedGrenade(
@@ -5618,6 +6794,7 @@ export class IronblockEngine {
       const isMoving = Math.abs(mx) > 0.02 || Math.abs(my) > 0.02;
 
       const perkMods = computePerkModifiers(actor.perks);
+      const wasClientSprinting = actor.isSprinting;
       const wantsSprint =
         inp.sprinting &&
         !inp.firing &&
@@ -5631,6 +6808,21 @@ export class IronblockEngine {
         dt,
         perkMods.staminaDurationMult
       );
+      if (actor.isSprinting && isMoving) {
+        actor.sprintHoldSec += dt;
+      } else {
+        if (
+          wasClientSprinting &&
+          actor.sprintHoldSec >= 0.72 &&
+          perkMods.hasPhdFlopper &&
+          actor.phdDiveCooldown <= 0 &&
+          !actor.isDowned
+        ) {
+          actor.phdDiveCooldown = 3.5;
+          this.triggerPhdFlopperDiveBoom(actor.x, actor.y, actor.peerId);
+        }
+        actor.sprintHoldSec = 0;
+      }
 
       if (isMoving) {
         actor.walkPhase += dt * (actor.isSprinting ? 15 : 11);
@@ -5825,7 +7017,12 @@ export class IronblockEngine {
       const results =
         pelletCount > 1
           ? resolveMultiPelletHitscanShot(
-              { grid: this.map.grid, fires: this.map.fires, zombies: this.zombies },
+              {
+                grid: this.map.grid,
+                fires: this.map.fires,
+                zombies: this.zombies,
+                explosiveBarrels: this.explosiveBarrels,
+              },
               {
                 shotId,
                 playerX: actor.x,
@@ -5843,7 +7040,12 @@ export class IronblockEngine {
             )
           : [
               resolveHitscanShot(
-                { grid: this.map.grid, fires: this.map.fires, zombies: this.zombies },
+                {
+                  grid: this.map.grid,
+                  fires: this.map.fires,
+                  zombies: this.zombies,
+                  explosiveBarrels: this.explosiveBarrels,
+                },
                 {
                   shotId,
                   playerX: actor.x,
@@ -5872,6 +7074,9 @@ export class IronblockEngine {
             const zIdx = this.zombies.findIndex((c) => c.id === impact.zombieId);
             if (zIdx !== -1) {
               const z = this.zombies[zIdx];
+              if (wState.ammoMod) {
+                this.tryProcElementalAmmoMod(wState.ammoMod, spec.id, z, actor.peerId);
+              }
               const goreMult = impact.isCritical ? 1.25 : 1.0;
               const killed = this.damageZombie(
                 z,
@@ -5883,7 +7088,20 @@ export class IronblockEngine {
                 undefined,
                 actor.peerId
               );
-              if (killed) this.zombies.splice(zIdx, 1);
+              if (killed) {
+                const stillIdx = this.zombies.findIndex((c) => c.id === z.id);
+                if (stillIdx !== -1) this.zombies.splice(stillIdx, 1);
+              }
+            }
+          } else if (impact.kind === 'EXPLOSIVE_BARREL' && impact.explosiveBarrelId) {
+            fxImpacts.push({ x: impact.x, y: impact.y, hitZombie: false, angle: result.angle });
+            this.spawnBallisticWallImpactFx(impact.x, impact.y, result.angle, [255, 165, 52], true);
+            const b = this.explosiveBarrels.find((eb) => eb.id === impact.explosiveBarrelId);
+            if (b && b.state !== 'EXPLODED') {
+              const res = damageExplosiveBarrel(b, spec.damage * (pelletCount > 1 ? 0.55 : 1));
+              if (res === 'DETONATED') {
+                this.detonateExplosiveBarrel(b, actor.peerId);
+              }
             }
           } else if (impact.kind === 'WALL' || impact.kind === 'BARREL') {
             fxImpacts.push({ x: impact.x, y: impact.y, hitZombie: false, angle: result.angle });
@@ -6020,7 +7238,11 @@ export class IronblockEngine {
     }
     const perk = getNearestPerkMachine(this.perksState, actor.x, actor.y);
     if (perk) {
-      const clientPerksState: PerksState = { owned: actor.perks, machines: this.perksState.machines };
+      const clientPerksState: PerksState = {
+        owned: actor.perks,
+        machines: this.perksState.machines,
+        maxSlots: actor.maxPerkSlots,
+      };
       return getPerkPrompt(clientPerksState, perk, actor.points, powerOn);
     }
     const trap = getNearestElectricTrapSwitch(this.mapProgression, actor.x, actor.y);
@@ -6136,6 +7358,14 @@ export class IronblockEngine {
         this.papJinglePlayed = false;
         this.audio.playPackAPunch('INSERT', papPos);
         setBanner(`FORGING ${getEffectiveWeaponSpec(res.event.weaponId, true).name}...`);
+      } else if (res.event.type === 'REPACKED') {
+        actor.points -= res.event.cost;
+        const modMeta = ELEMENTAL_MOD_META[res.event.ammoMod];
+        actor.ammoModCooldowns[res.event.weaponId] = 0;
+        this.audio.playPackAPunch('READY', papPos);
+        this.audio.playElementalModProc(res.event.ammoMod, papPos);
+        this.emitCoOpAudio('ELEMENTAL_PROC', this.packAPunchMachine.x, this.packAPunchMachine.y, res.event.ammoMod);
+        setBanner(`${res.event.displayName} INFUSED · ${modMeta.name}!`);
       } else if (res.event.type === 'COLLECTED') {
         const upgSpec = getEffectiveWeaponSpec(res.event.weaponId, true);
         const target = actor.weapons[res.event.weaponId];
@@ -6273,7 +7503,16 @@ export class IronblockEngine {
         this.showStatusBanner(`${actor.name} CLEARED MYSTERY BOX LOCKDOWN!`);
         return;
       }
-      const res = interactMysteryBox(this.mysteryBoxState, box, actor.points, actor.loadout, fireSale);
+      const canOfferMonkey = !actor.monkeyBombsUnlocked || actor.monkeyBombs < MAX_MONKEY_BOMBS;
+      const res = interactMysteryBox(
+        this.mysteryBoxState,
+        box,
+        actor.points,
+        actor.loadout,
+        fireSale,
+        Math.random,
+        canOfferMonkey
+      );
       if (!res.ok) {
         setBanner(res.message);
         return;
@@ -6282,6 +7521,12 @@ export class IronblockEngine {
         actor.points -= res.event.cost;
         this.audio.playMysteryBox(boxPos);
         setBanner(fireSale ? 'FIRE SALE · ROLLING BOX!' : 'MYSTERY BOX ROLLING...');
+      } else if (res.event.type === 'MONKEY_TAKEN') {
+        actor.monkeyBombsUnlocked = true;
+        actor.monkeyBombs = MAX_MONKEY_BOMBS;
+        this.audio.playCratePurchase(true);
+        this.audio.playMonkeyThrow(false, boxPos);
+        setBanner('MONKEY BOMBS ACQUIRED (x3) · PRESS [Q]!');
       } else if (res.event.type === 'TAKEN') {
         const wId = res.event.weaponId;
         this.giveWeaponToClientLoadout(actor, wId);
@@ -6304,7 +7549,11 @@ export class IronblockEngine {
         this.showStatusBanner(`${actor.name} CLEARED ${unlockRes.label} LOCKDOWN!`);
         return;
       }
-      const clientPerksState: PerksState = { owned: actor.perks, machines: this.perksState.machines };
+      const clientPerksState: PerksState = {
+        owned: actor.perks,
+        machines: this.perksState.machines,
+        maxSlots: actor.maxPerkSlots,
+      };
       const res = tryPurchasePerk(clientPerksState, perk, actor.points, powerOn);
       if (!res.ok) {
         setBanner(res.message);
@@ -6430,7 +7679,10 @@ export class IronblockEngine {
           ? Math.max(0, Math.min(1, 1 - this.reloadTimer / this.reloadDuration))
           : 0,
         activePerks: [...this.perksState.owned],
+        maxPerkSlots: this.perksState.maxSlots,
         grenades: this.grenadesState.count,
+        monkeyBombs: this.monkeyBombsCount,
+        monkeyBombsUnlocked: this.monkeyBombsUnlocked,
         stamina: this.staminaState.stamina,
         isSprinting: this.isSprinting,
         isDowned: this.isDowned,
@@ -6473,7 +7725,10 @@ export class IronblockEngine {
           ? Math.max(0, Math.min(1, 1 - actor.reloadTimer / actor.reloadDuration))
           : 0,
         activePerks: [...actor.perks],
+        maxPerkSlots: actor.maxPerkSlots,
         grenades: actor.grenadesState.count,
+        monkeyBombs: actor.monkeyBombs,
+        monkeyBombsUnlocked: actor.monkeyBombsUnlocked,
         stamina: actor.staminaState.stamina,
         isSprinting: actor.isSprinting,
         isDowned: actor.isDowned,
@@ -6515,6 +7770,10 @@ export class IronblockEngine {
       helmetBroken: z.helmetBroken,
       slamWindup: z.slamWindup,
       isKeykeeper: z.isKeykeeper,
+      frozenTimer: z.frozenTimer,
+      turnedTimer: z.turnedTimer,
+      electricStunTimer: z.electricStunTimer,
+      burnTimer: z.burnTimer,
     }));
 
     return {
@@ -6547,6 +7806,7 @@ export class IronblockEngine {
       activeBoxSpotId: activeSpot ? activeSpot.id : '',
       boxState: activeSpot ? activeSpot.state : 'IDLE',
       boxDisplayWeaponId: activeSpot ? activeSpot.displayWeaponId : null,
+      boxOfferedMonkeyBomb: activeSpot ? Boolean(activeSpot.offeredMonkeyBomb) : false,
       papState: this.packAPunchMachine.state,
       papWeaponId: this.packAPunchMachine.weaponId,
       lockedPerkIds: this.perksState.machines.map((m) => [m.id, m.lockedByBossId ?? null]),
@@ -6587,6 +7847,45 @@ export class IronblockEngine {
         z: g.z,
         rotation: g.rotation,
       })),
+      explosiveBarrels: this.explosiveBarrels.map((b) => ({
+        id: b.id,
+        state: b.state,
+        hp: b.hp,
+        fuseTimer: b.fuseTimer,
+      })),
+      napalmPools: this.napalmPools.map((p) => ({
+        id: p.id,
+        x: p.x,
+        y: p.y,
+        radius: p.radius,
+        life: p.life,
+        maxLife: p.maxLife,
+        tickTimer: p.tickTimer,
+      })),
+      monkeyBombs: this.monkeyBombs.map((m) => ({
+        id: m.id,
+        x: m.x,
+        y: m.y,
+        vx: m.vx,
+        vy: m.vy,
+        z: m.z,
+        vz: m.vz,
+        fuse: m.fuse,
+        maxFuse: m.maxFuse,
+        lureRadius: m.lureRadius,
+        landed: m.landed,
+        cymbalPhase: m.cymbalPhase,
+        upgraded: m.upgraded,
+        screamPlayed: m.screamPlayed,
+      })),
+      pings: this.tacticalPings.map((p) => ({ ...p })),
+      brownout: {
+        active: this.brownoutState.active,
+        remaining: this.brownoutState.remaining,
+        intensity: this.brownoutState.intensity,
+        warning: this.brownoutState.warningTimer > 0,
+        warningTimer: this.brownoutState.warningTimer,
+      },
       escapeQuest: {
         stage: this.escapeQuest.stage,
         overrideActivated: this.escapeQuest.overrideConsole.activated,
@@ -6770,6 +8069,10 @@ export class IronblockEngine {
         helmetBroken: sz.helmetBroken,
         slamWindup: sz.slamWindup,
         isKeykeeper: sz.isKeykeeper,
+        frozenTimer: sz.frozenTimer,
+        turnedTimer: sz.turnedTimer,
+        electricStunTimer: sz.electricStunTimer,
+        burnTimer: sz.burnTimer,
       };
     });
 
@@ -6827,6 +8130,7 @@ export class IronblockEngine {
       spot.active = isActive;
       spot.state = isActive ? snap.boxState : 'IDLE';
       spot.displayWeaponId = isActive ? snap.boxDisplayWeaponId : null;
+      spot.offeredMonkeyBomb = isActive ? Boolean(snap.boxOfferedMonkeyBomb) : false;
       const lockedEntry = snap.lockedBoxIds.find(([id]) => id === spot.id);
       spot.lockedByBossId = lockedEntry ? lockedEntry[1] : null;
     }
@@ -6932,6 +8236,43 @@ export class IronblockEngine {
     this.escapeQuest.extractionBeacon.holdoutRemaining = snap.escapeQuest.holdoutRemaining;
     this.escapeQuest.extractionBeacon.extractProgress = snap.escapeQuest.extractProgress;
     this.escapeQuest.endlessRewardActive = snap.escapeQuest.endlessRewardActive;
+
+    if (snap.explosiveBarrels) {
+      for (const sb of snap.explosiveBarrels) {
+        const local = this.explosiveBarrels.find((b) => b.id === sb.id);
+        if (local) {
+          local.state = sb.state;
+          local.hp = sb.hp;
+          local.fuseTimer = sb.fuseTimer;
+        }
+      }
+    }
+    if (snap.napalmPools) {
+      this.napalmPools = snap.napalmPools.map((p) => ({
+        ...p,
+        tickTimer: 0.2,
+      }));
+    }
+    if (snap.monkeyBombs) {
+      this.monkeyBombs = snap.monkeyBombs.map((m) => ({
+        ...m,
+        vx: 0,
+        vy: 0,
+        vz: 0,
+        lureRadius: 720,
+        screamPlayed: false,
+      }));
+    }
+    if (snap.pings) {
+      this.tacticalPings = snap.pings.map((p) => ({ ...p }));
+    }
+    if (snap.brownout) {
+      this.brownoutState.active = snap.brownout.active;
+      this.brownoutState.remaining = snap.brownout.remaining;
+      this.brownoutState.intensity = snap.brownout.intensity;
+      this.brownoutState.warningTimer = snap.brownout.warningTimer;
+      this.audio.setBrownoutLoop(snap.brownout.active);
+    }
   }
 
   /** Subtle magnetic aim-assist for touch twin-stick play; never invoked for PC mouse input. */
@@ -6997,6 +8338,8 @@ export class IronblockEngine {
     this.netInputTimer -= dt;
     if (this.netInputTimer <= 0 || this.clientOutgoingActions.length > 0) {
       this.netInputTimer = 0.033;
+      const pingCoords = this.pendingClientPingCoords;
+      this.pendingClientPingCoords = null;
       const packet: CoOpInputPacket = {
         seq: ++this.netInputSeq,
         moveX: suppress ? 0 : rawInput.moveX,
@@ -7008,6 +8351,8 @@ export class IronblockEngine {
         sprinting: suppress ? false : rawInput.sprinting,
         grenadeCooking: suppress ? false : rawInput.grenadeCooking,
         actions: this.clientOutgoingActions.splice(0, this.clientOutgoingActions.length),
+        pingWorldX: pingCoords?.x,
+        pingWorldY: pingCoords?.y,
       };
       this.transport.sendInput(packet);
     }
@@ -7046,13 +8391,16 @@ export class IronblockEngine {
     const focusX = spectated ? spectated.x : this.player.x;
     const focusY = spectated ? spectated.y : this.player.y;
     const focusAngle = spectated ? spectated.angle : this.player.angle;
-    const desiredCamX = focusX + Math.cos(focusAngle) * 56 - this.viewWidth / 2;
-    const desiredCamY = focusY + Math.sin(focusAngle) * 56 - this.viewHeight / 2;
-    this.camX += (desiredCamX - this.camX) * Math.min(1, dt * 8.5);
-    this.camY += (desiredCamY - this.camY) * Math.min(1, dt * 8.5);
+    const lookAhead = spectated ? 60 : rawInput.aimOverrideAngle !== null && !rawInput.firing ? 56 : 100;
+    const desiredCamX = focusX + Math.cos(focusAngle) * lookAhead - this.viewWidth / 2;
+    const desiredCamY = focusY + Math.sin(focusAngle) * lookAhead - this.viewHeight / 2;
+    this.camX += (desiredCamX - this.camX) * Math.min(1, dt * 7.2);
+    this.camY += (desiredCamY - this.camY) * Math.min(1, dt * 7.2);
     this.camX = Math.max(-80, Math.min(MAP_WIDTH - this.viewWidth + 80, this.camX));
     this.camY = Math.max(-80, Math.min(MAP_HEIGHT - this.viewHeight + 80, this.camY));
     this.updateRecoilSprings(dt);
+    this.reticleBloom = Math.max(0, this.reticleBloom - dt * 28);
+    updateComicAndElementalFx(this.comicBursts, this.elementalArcs, this.shockwaveRings, dt);
 
     this.audio.setListenerPosition(focusX, focusY);
     this.audio.updateAmbience(dt, true);
@@ -7098,6 +8446,33 @@ export class IronblockEngine {
     if (ev.type === 'FX_AUDIO') {
       const pos = ev.x !== undefined && ev.y !== undefined ? this.getSpatialPos(ev.x, ev.y) : undefined;
       replayCoOpAudioCue(this.audio, ev.cue, pos, ev.extra);
+      return;
+    }
+    if (ev.type === 'FX_ELEMENTAL') {
+      this.shockwaveRings.push({
+        x: ev.x,
+        y: ev.y,
+        radius: ev.radius * 0.18,
+        maxRadius: ev.radius,
+        color: ev.color,
+        life: 0.34,
+        maxLife: 0.34,
+      });
+      if (ev.arcs) {
+        for (let i = 0; i < ev.arcs.length; i++) {
+          const a = ev.arcs[i];
+          this.elementalArcs.push({
+            x0: a.x0,
+            y0: a.y0,
+            x1: a.x1,
+            y1: a.y1,
+            color: ev.color,
+            width: 2.6,
+            life: 0.22,
+            maxLife: 0.22,
+          });
+        }
+      }
       return;
     }
     if (ev.type === 'FX_KNIFE') {
@@ -7389,6 +8764,17 @@ export class IronblockEngine {
           isSpectating: localMirrored.isSpectating,
           spectatingTargetName: spectateTarget?.name ?? null,
           bleedoutRatio: localMirrored.bleedoutRatio,
+          maxPerkSlots: localMirrored.maxPerkSlots ?? 4,
+          monkeyBombs: localMirrored.monkeyBombs ?? 0,
+          maxMonkeyBombs: MAX_MONKEY_BOMBS,
+          monkeyBombsUnlocked: Boolean(localMirrored.monkeyBombsUnlocked),
+          activeAmmoMod: localMirrored.weapons[localMirrored.activeWeaponId]?.ammoMod ?? null,
+          ammoModReadyRatio: 1,
+          brownoutActive: Boolean(snap.brownout?.active),
+          brownoutRemaining: Math.ceil(snap.brownout?.remaining ?? 0),
+          brownoutWarning: Boolean(snap.brownout && snap.brownout.warningTimer > 0),
+          comicBurstMode: this.comicBurstMode,
+          activePings: this.tacticalPings.map((p) => ({ ...p })),
         });
         return;
       }
@@ -7531,6 +8917,23 @@ export class IronblockEngine {
         this.networkRole === 'COOP_HOST' && this.isDowned
           ? Math.max(0, Math.min(1, this.hostBleedoutTimer / 45))
           : 1,
+      maxPerkSlots: this.perksState.maxSlots,
+      monkeyBombs: this.monkeyBombsCount,
+      maxMonkeyBombs: MAX_MONKEY_BOMBS,
+      monkeyBombsUnlocked: this.monkeyBombsUnlocked,
+      activeAmmoMod: this.weapons[this.activeWeaponId]?.ammoMod ?? null,
+      ammoModReadyRatio: (() => {
+        const mod = this.weapons[this.activeWeaponId]?.ammoMod;
+        if (!mod) return 1;
+        const maxCd = ELEMENTAL_MOD_META[mod].cooldownSec;
+        const rem = this.ammoModCooldowns[this.activeWeaponId] ?? 0;
+        return Math.max(0, Math.min(1, 1 - rem / Math.max(0.1, maxCd)));
+      })(),
+      brownoutActive: this.brownoutState.active,
+      brownoutRemaining: Math.ceil(this.brownoutState.remaining),
+      brownoutWarning: this.brownoutState.warningTimer > 0,
+      comicBurstMode: this.comicBurstMode,
+      activePings: this.tacticalPings.map((p) => ({ ...p })),
     });
   }
 
@@ -8007,6 +9410,7 @@ export class IronblockEngine {
         zoneRadius: this.escapeQuest.extractionBeacon.zoneRadius,
         state: this.escapeQuest.extractionBeacon.state,
       },
+      pings: this.tacticalPings.length > 0 ? this.tacticalPings.map((p) => ({ ...p })) : undefined,
     };
   }
 
@@ -8294,6 +9698,7 @@ export class IronblockEngine {
     const fusesCollected = this.mapProgression.fuses.filter((f) => f.collected).length;
     const fusesTotal = this.mapProgression.fuses.length;
     renderFirePropsComic(ctx, this.map.fires, vp);
+    renderExplosiveBarrelsComic(ctx, this.explosiveBarrels, vp, this.elapsed);
     renderDoorsComic(ctx, this.mapProgression.doors, this.comic, vp);
     renderSecretWallsComic(ctx, this.mapProgression.secretWalls, this.comic, vp, this.elapsed);
     renderVaultDoorComic(
@@ -8480,13 +9885,15 @@ export class IronblockEngine {
               }
             : null,
         extraFlashlights: extraFlashlights.length > 0 ? extraFlashlights : undefined,
+        brownoutIntensity: this.brownoutState.intensity,
       }
     );
 
-    // 5. Post-Lighting Emissives (Comic Flames, Machine Emissives, Electric Trap, Power-Ups, Tracers, Bolts, Grenades, Knife, Muzzle Flashes, Eyes, Callouts)
+    // 5. Post-Lighting Emissives (Comic Flames, Napalm, Monkey Bombs, Elemental FX, Pings, Comic Bursts, Eyes)
     ctx.save();
     ctx.translate(-renderCamX, -renderCamY);
     renderFireFlamesComic(ctx, this.map.fires, vp, this.elapsed);
+    renderNapalmPoolsComic(ctx, this.napalmPools, vp, this.elapsed);
     renderElectricTrapsComic(
       ctx,
       this.mapProgression.electricTraps,
@@ -8504,7 +9911,9 @@ export class IronblockEngine {
     );
     renderPowerUpsComic(ctx, this.powerUpsState.drops, vp, this.elapsed);
     renderMasterKeyDropComic(ctx, this.escapeQuest.masterKeyDrop, vp, this.elapsed);
+    renderMonkeyBombsComic(ctx, this.monkeyBombs, vp, this.elapsed);
     this.drawGlowingEmbers(ctx);
+    renderElementalArcsAndRingsComic(ctx, this.elementalArcs, this.shockwaveRings, vp);
     renderHitscanTracersComic(ctx, this.hitscanTracers, vp);
     renderProjectilesComic(ctx, this.bullets, vp, this.elapsed);
     renderBossProjectilesComic(ctx, this.bossProjectiles, vp, this.elapsed);
@@ -8513,15 +9922,24 @@ export class IronblockEngine {
     renderMuzzleFlashesComic(ctx, this.muzzleFlashes, vp);
     this.drawParticles(ctx, true);
     if (this.phase === 'PLAYING') {
-      renderZombieEyeGlintsComic(ctx, this.zombies, this.player.x, this.player.y, vp);
+      renderZombieEyeGlintsComic(
+        ctx,
+        this.zombies,
+        this.player.x,
+        this.player.y,
+        vp,
+        this.brownoutState.intensity
+      );
     }
+    renderTacticalPingsWorld(ctx, this.tacticalPings, vp, this.elapsed);
+    renderComicBurstsComic(ctx, this.comicBursts, vp);
     this.drawCrateLabelsInWorld(ctx);
     this.drawCallouts(ctx);
     ctx.restore();
 
     ctx.restore(); // end camera roll
 
-    // 6. BO2 Comic Panel Vignette, Halftone Edge & Damage Blood Rim
+    // 6. BO2 Comic Panel Vignette, Halftone Edge, Offscreen Ping Chevrons & Dynamic Crosshair Reticle
     const lowHpRatio =
       this.phase === 'PLAYING' ? Math.max(0, (55 - this.player.hp) / 55) : 0;
     drawComicPanelVignette(
@@ -8533,6 +9951,39 @@ export class IronblockEngine {
       lowHpRatio,
       this.elapsed
     );
+    if (this.phase === 'PLAYING' && !this.mapOpen) {
+      renderOffscreenPingArrows(ctx, this.tacticalPings, vp, this.elapsed);
+      const ctrlSample = sampleControlInput(this.controls);
+      if (
+        !localSpectating &&
+        this.lastMouseMoveWasMouse &&
+        ctrlSample.aimOverrideAngle === null
+      ) {
+        const activeW = this.weapons[this.activeWeaponId];
+        const activeSpec = getEffectiveWeaponSpec(this.activeWeaponId, activeW.packAPunched);
+        const moveSpd = Math.hypot(this.player.vx, this.player.vy);
+        const spreadPx =
+          7.5 +
+          this.reticleBloom +
+          (activeSpec.spreadRad * 115) +
+          (moveSpd / 240) * 4.5 +
+          (this.isSprinting ? 5.5 : 0);
+        const reloadProg = this.reloading
+          ? Math.max(0, Math.min(1, 1 - this.reloadTimer / Math.max(0.05, this.reloadDuration)))
+          : 0;
+        renderDynamicReticleComic(ctx, {
+          x: ctrlSample.mouseScreenX,
+          y: ctrlSample.mouseScreenY,
+          weaponId: this.activeWeaponId,
+          spreadPx,
+          reloading: this.reloading,
+          reloadProgress: reloadProg,
+          hitmarker: this.hitmarker,
+          ammoLow: activeW.ammoInMag <= Math.max(1, Math.ceil(activeSpec.magSize * 0.2)),
+          isPackAPunched: Boolean(activeW.packAPunched),
+        });
+      }
+    }
 
     ctx.restore(); // end dpr scale
   }

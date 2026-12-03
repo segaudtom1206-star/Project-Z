@@ -31,6 +31,7 @@ const BANNER_TEXT_BY_KIND: Record<PowerUpKind, string> = {
   NUKE: 'KABOOM! (+400 PTS)',
   CARPENTER: 'CARPENTER! (+200 PTS)',
   FIRE_SALE: 'FIRE SALE! (30s)',
+  EMPTY_PERK_BOTTLE: 'EXTRA PERK SLOT! (+1 CAP)',
 };
 
 /** Creates an empty BO2 Power-Ups state container. */

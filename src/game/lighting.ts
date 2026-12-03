@@ -21,6 +21,7 @@ export interface LightingRenderOptions {
   bossActive?: boolean;
   extractionHoldout?: boolean;
   extractionBeamPos?: { x: number; y: number; ready: boolean } | null;
+  brownoutIntensity?: number;
 }
 
 interface RayHit {
@@ -348,19 +349,20 @@ export class LightingEngine {
     powerOn: boolean,
     bossActive: boolean,
     extractionHoldout: boolean,
+    brownoutIntensity: number,
     time: number
   ): { rgb: [number, number, number]; intensity: number } {
     const p = fixture.phase;
 
     if (fixture.kind === 'FLUORESCENT') {
-      if (!powerOn) {
-        // Almost dead when power is off, with brief faint sputter flashes (~4% of cycles)
+      if (!powerOn || brownoutIntensity > 0.72) {
+        // Almost dead when power is off or brownout hits, with brief faint sputter flashes
         const sputterA = Math.sin(time * 5.7 + p);
         const sputterB = Math.sin(time * 23.3 + p * 1.9);
         const active = sputterA > 0.86 && sputterB > 0.62;
         return {
           rgb: [200, 215, 195],
-          intensity: active ? 0.26 : 0,
+          intensity: active ? 0.22 * (1 - brownoutIntensity * 0.55) : 0,
         };
       }
 
@@ -370,7 +372,12 @@ export class LightingEngine {
       const fast = Math.sin(time * 31.0 + p * 2.7);
       const inDoubleFlickerDip = slow > 0.45 && med > 0.12 && fast < 0.08;
       const inSingleGlitch = slow < -0.9 && fast > 0.72;
-      const intensity = inDoubleFlickerDip ? 0.06 : inSingleGlitch ? 0.18 : 0.56;
+      let intensity = inDoubleFlickerDip ? 0.06 : inSingleGlitch ? 0.18 : 0.56;
+      if (brownoutIntensity > 0.02) {
+        // Severe dying-tube sputter as brownout ramps in/out
+        const dyingFlicker = Math.sin(time * 42 + p * 3.1) > -0.15 ? 1 : 0.12;
+        intensity *= Math.max(0, 1 - brownoutIntensity * 1.25) * dyingFlicker;
+      }
 
       return {
         rgb: [220, 224, 206],
@@ -378,11 +385,12 @@ export class LightingEngine {
       };
     }
 
-    // EMERGENCY_RED: amplified aggressive sweeping lockdown strobe during extraction holdout
-    if (extractionHoldout) {
+    // EMERGENCY_RED: amplified aggressive sweeping lockdown strobe during extraction holdout or brownout
+    if (extractionHoldout || brownoutIntensity > 0.25) {
       const rapidSweep = Math.pow(0.5 + 0.5 * Math.sin(time * 11.4 + p), 1.65);
       const strobeSpike = Math.sin(time * 22.8 + p * 1.3) > 0.72 ? 0.08 : 0;
-      const intensity = Math.min(0.82, Math.max(0.25, 0.25 + 0.57 * rapidSweep + strobeSpike));
+      const scale = extractionHoldout ? 1.0 : Math.max(0.65, brownoutIntensity);
+      const intensity = Math.min(0.84, Math.max(0.22, (0.24 + 0.58 * rapidSweep + strobeSpike) * scale));
       return {
         rgb: [238, 30, 22],
         intensity,
@@ -422,13 +430,14 @@ export class LightingEngine {
     const powerOn = options?.powerOn !== false;
     const bossActive = Boolean(options?.bossActive);
     const extractionHoldout = options?.extractionHoldout === true;
+    const brownoutIntensity = Math.max(0, Math.min(1, options?.brownoutIntensity ?? 0));
 
     if (lctx) {
       for (let i = 0; i < fixtures.length; i++) {
         const fixture = fixtures[i];
         const effRadius =
-          extractionHoldout && fixture.kind === 'EMERGENCY_RED'
-            ? fixture.radius * 1.15
+          (extractionHoldout || brownoutIntensity > 0.3) && fixture.kind === 'EMERGENCY_RED'
+            ? fixture.radius * 1.18
             : fixture.radius;
         const margin = effRadius + 40;
         if (
@@ -445,6 +454,7 @@ export class LightingEngine {
           powerOn,
           bossActive,
           extractionHoldout,
+          brownoutIntensity,
           time
         );
         if (intensity <= 0.005) continue;
@@ -472,7 +482,7 @@ export class LightingEngine {
         const fixture = fixtures[i];
         const sx = fixture.x - camX;
         const sy = fixture.y - camY;
-        const isHoldoutRed = extractionHoldout && fixture.kind === 'EMERGENCY_RED';
+        const isHoldoutRed = (extractionHoldout || brownoutIntensity > 0.3) && fixture.kind === 'EMERGENCY_RED';
         const haloR =
           fixture.kind === 'EMERGENCY_RED'
             ? Math.min(isHoldoutRed ? 54 : 36, fixture.radius * (isHoldoutRed ? 0.34 : 0.24))
@@ -487,6 +497,7 @@ export class LightingEngine {
           powerOn,
           bossActive,
           extractionHoldout,
+          brownoutIntensity,
           time
         );
         if (intensity <= 0.005) continue;
@@ -710,17 +721,21 @@ export class LightingEngine {
     const dogRoundFog = Math.max(0, Math.min(1, options?.dogRoundFog ?? 0));
     const lightningFlash = Math.max(0, Math.min(1, options?.lightningFlash ?? 0));
     const nukeFlash = Math.max(0, Math.min(1, options?.nukeFlash ?? 0));
+    const brownoutIntensity = Math.max(0, Math.min(1, options?.brownoutIntensity ?? 0));
 
-    // 1. Ambient darkness floor (colder & noticeably darker before Power Switch is thrown)
+    // 1. Ambient darkness floor (colder & darker before Power Switch; near pitch-black during Generator Brownout)
     const baseR = powerOn ? 34 : 14;
     const baseG = powerOn ? 28 : 18;
     const baseB = powerOn ? 26 : 26;
     const fogTargetR = powerOn ? 44 : 24;
     const fogTargetG = powerOn ? 18 : 13;
     const fogTargetB = powerOn ? 14 : 15;
-    const ambR = Math.round(baseR + (fogTargetR - baseR) * dogRoundFog);
-    const ambG = Math.round(baseG + (fogTargetG - baseG) * dogRoundFog);
-    const ambB = Math.round(baseB + (fogTargetB - baseB) * dogRoundFog);
+    const preR = baseR + (fogTargetR - baseR) * dogRoundFog;
+    const preG = baseG + (fogTargetG - baseG) * dogRoundFog;
+    const preB = baseB + (fogTargetB - baseB) * dogRoundFog;
+    const ambR = Math.round(preR + (5 - preR) * brownoutIntensity);
+    const ambG = Math.round(preG + (6 - preG) * brownoutIntensity);
+    const ambB = Math.round(preB + (9 - preB) * brownoutIntensity);
 
     lctx.globalCompositeOperation = 'source-over';
     lctx.fillStyle = `rgb(${ambR}, ${ambG}, ${ambB})`;
@@ -730,8 +745,16 @@ export class LightingEngine {
     lctx.globalCompositeOperation = 'lighter';
 
     // Nocturnal outdoor courtyard moonlight wash & sweeping watchtower searchlight
-    if (options?.courtyardSearchlight !== false) {
-      this.drawCourtyardNocturnalPass(lctx, viewWidth, viewHeight, camX, camY, time, powerOn);
+    if (options?.courtyardSearchlight !== false && brownoutIntensity < 0.85) {
+      this.drawCourtyardNocturnalPass(
+        lctx,
+        viewWidth,
+        viewHeight,
+        camX,
+        camY,
+        time,
+        powerOn && brownoutIntensity < 0.25
+      );
     }
 
     // Tight high-contrast player flashlight cone

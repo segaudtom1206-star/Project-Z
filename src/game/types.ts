@@ -27,7 +27,9 @@ export type PerkId =
   | 'JUGGERNOG'
   | 'SPEED_COLA'
   | 'DOUBLE_TAP'
-  | 'STAMIN_UP';
+  | 'STAMIN_UP'
+  | 'ELECTRIC_CHERRY'
+  | 'PHD_FLOPPER';
 
 export type PowerUpKind =
   | 'MAX_AMMO'
@@ -35,7 +37,26 @@ export type PowerUpKind =
   | 'DOUBLE_POINTS'
   | 'NUKE'
   | 'CARPENTER'
-  | 'FIRE_SALE';
+  | 'FIRE_SALE'
+  | 'EMPTY_PERK_BOTTLE';
+
+export type ElementalAmmoMod =
+  | 'DEAD_WIRE'
+  | 'BLAST_FURNACE'
+  | 'CRYO_FREEZE'
+  | 'BRAIN_ROT';
+
+export type ComicBurstMode = 'FULL' | 'PEAK' | 'OFF';
+
+export type TacticalPingKind =
+  | 'LOCATION'
+  | 'DOOR'
+  | 'FUSE'
+  | 'BOX'
+  | 'PERK'
+  | 'PAP'
+  | 'BOSS'
+  | 'HELP';
 
 export type InteractionKind =
   | 'CRATE'
@@ -139,6 +160,8 @@ export interface WeaponRuntimeState {
   packAPunched?: boolean;
   /** Optional override display name (e.g. "Porter's X2 Ray Gun") */
   displayName?: string;
+  /** Double Pack-a-Punch Elemental Ammo Mod */
+  ammoMod?: ElementalAmmoMod;
 }
 
 export interface Segment {
@@ -237,6 +260,8 @@ export interface PerkModifiers {
   sprintSpeedMult: number;
   staminaDurationMult: number;
   hasQuickRevive: boolean;
+  hasElectricCherry: boolean;
+  hasPhdFlopper: boolean;
 }
 
 export type BarricadeEvent =
@@ -265,7 +290,8 @@ export type PackAPunchEvent =
   | { type: 'INSERTED'; weaponId: WeaponId; cost: number }
   | { type: 'READY'; weaponId: WeaponId }
   | { type: 'COLLECTED'; weaponId: WeaponId; displayName: string }
-  | { type: 'AUTO_RETURNED'; weaponId: WeaponId; displayName: string };
+  | { type: 'AUTO_RETURNED'; weaponId: WeaponId; displayName: string }
+  | { type: 'REPACKED'; weaponId: WeaponId; ammoMod: ElementalAmmoMod; cost: number; displayName: string };
 
 export interface BeaconLight {
   x: number;
@@ -371,11 +397,12 @@ export interface MuzzleFlashFx {
 }
 
 export interface RaycastImpact {
-  kind: 'WALL' | 'BARREL' | 'ZOMBIE' | 'MAX_RANGE';
+  kind: 'WALL' | 'BARREL' | 'EXPLOSIVE_BARREL' | 'ZOMBIE' | 'MAX_RANGE';
   x: number;
   y: number;
   distance: number;
   zombieId?: number;
+  explosiveBarrelId?: string;
   isCritical?: boolean;
   damageApplied?: number;
 }
@@ -400,6 +427,8 @@ export type ControlAction =
   | 'INTERACT'
   | 'KNIFE'
   | 'GRENADE_THROW'
+  | 'MONKEY_THROW'
+  | 'PING'
   | 'WEAPON_1'
   | 'WEAPON_2'
   | 'WEAPON_3'
@@ -522,6 +551,18 @@ export interface Zombie {
   shockCooldown?: number;
   lockdownCooldown?: number;
   isKeykeeper?: boolean;
+  /** Cryo Freeze slow timer (seconds) */
+  frozenTimer?: number;
+  /** Brain Rot allied duration (seconds) */
+  turnedTimer?: number;
+  /** Brain Rot attack cooldown */
+  turnedAttackCooldown?: number;
+  /** Dead Wire / Electric Cherry stun timer (seconds) */
+  electricStunTimer?: number;
+  /** Blast Furnace DOT remaining seconds */
+  burnTimer?: number;
+  /** Blast Furnace DOT tick accumulator */
+  burnTickTimer?: number;
 }
 
 export type EscapeQuestStage =
@@ -673,6 +714,7 @@ export interface MysteryBoxSpot {
   timer: number;
   offeredWeaponId: WeaponId | null;
   displayWeaponId: WeaponId | null;
+  offeredMonkeyBomb?: boolean;
   lockedByBossId?: number | null;
 }
 
@@ -687,6 +729,104 @@ export interface GrenadeEntity {
   fuse: number;
   maxFuse: number;
   rotation: number;
+}
+
+export interface ExplosiveBarrelEntity {
+  id: string;
+  x: number;
+  y: number;
+  radius: number;
+  hp: number;
+  maxHp: number;
+  state: 'INTACT' | 'IGNITED' | 'EXPLODED';
+  fuseTimer: number;
+  sector: string;
+}
+
+export interface NapalmPoolEntity {
+  id: number;
+  x: number;
+  y: number;
+  radius: number;
+  life: number;
+  maxLife: number;
+  tickTimer: number;
+}
+
+export interface MonkeyBombEntity {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  z: number;
+  vz: number;
+  fuse: number;
+  maxFuse: number;
+  lureRadius: number;
+  landed: boolean;
+  cymbalPhase: number;
+  upgraded: boolean;
+  screamPlayed: boolean;
+  ownerPeerId?: string;
+}
+
+export interface TacticalPingEntity {
+  id: number;
+  x: number;
+  y: number;
+  kind: TacticalPingKind;
+  label: string;
+  color: string;
+  ownerName: string;
+  ownerSlot: number;
+  ownerPeerId?: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface ComicBurstFx {
+  id: number;
+  x: number;
+  y: number;
+  text: string;
+  fillColor: string;
+  accentColor: string;
+  angle: number;
+  scale: number;
+  life: number;
+  maxLife: number;
+  peak: boolean;
+}
+
+export interface ElementalArcFx {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  color: string;
+  life: number;
+  maxLife: number;
+  width: number;
+}
+
+export interface ShockwaveRingFx {
+  x: number;
+  y: number;
+  radius: number;
+  maxRadius: number;
+  color: string;
+  life: number;
+  maxLife: number;
+}
+
+export interface BrownoutState {
+  active: boolean;
+  remaining: number;
+  duration: number;
+  intensity: number;
+  nextTriggerWave: number;
+  warningTimer: number;
 }
 
 export interface KnifeSlashFx {
@@ -894,6 +1034,7 @@ export interface BlueprintSnapshot {
   activeRelayInfo?: BlueprintRelayInfo[];
   extractionPad?: BlueprintExtractionInfo;
   extraPlayers?: BlueprintPlayerMarker[];
+  pings?: TacticalPingEntity[];
 }
 
 export interface Particle {
@@ -1102,4 +1243,22 @@ export interface HudSnapshot {
   isSpectating?: boolean;
   spectatingTargetName?: string | null;
   bleedoutRatio?: number;
+  /** Perk cap (starts at 4, expandable up to 7 via Warden Empty Perk Bottles) */
+  maxPerkSlots?: number;
+  /** Monkey Bomb inventory (unlocked from Mystery Box) */
+  monkeyBombs?: number;
+  maxMonkeyBombs?: number;
+  monkeyBombsUnlocked?: boolean;
+  /** Active Double PaP Elemental Ammo Mod on current weapon */
+  activeAmmoMod?: ElementalAmmoMod | null;
+  /** Normalized readiness [0..1] for current weapon's elemental mod (1 = ready) */
+  ammoModReadyRatio?: number;
+  /** Generator Brownout event status */
+  brownoutActive?: boolean;
+  brownoutRemaining?: number;
+  brownoutWarning?: boolean;
+  /** Comic impact callout verbosity */
+  comicBurstMode?: ComicBurstMode;
+  /** Active squad pings for HUD feed */
+  activePings?: TacticalPingEntity[];
 }

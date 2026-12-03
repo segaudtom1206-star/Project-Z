@@ -1051,6 +1051,55 @@ export function renderTacticalPrisonMap(
 
   ctx.restore();
 
+  // 7b. Live Squad Tactical Pings on Blueprint
+  if (blueprint.pings && blueprint.pings.length > 0) {
+    for (let i = 0; i < blueprint.pings.length; i++) {
+      const ping = blueprint.pings[i];
+      if (ping.life <= 0) continue;
+      const ps = worldToScreen(ping.x, ping.y, viewport);
+      const pulse = (elapsedSec * 1.4 + ping.id * 0.25) % 1;
+      const fade = Math.min(1, ping.life / 1.2);
+
+      ctx.save();
+      ctx.translate(ps.x, ps.y);
+      ctx.globalAlpha = fade;
+
+      ctx.strokeStyle = ping.color;
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = fade * (1 - pulse) * 0.9;
+      ctx.beginPath();
+      ctx.arc(0, 0, 7 + pulse * 18, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = fade;
+      ctx.fillStyle = ping.color;
+      ctx.strokeStyle = '#070505';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(7, 0);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-7, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 9.5px "Agency FB", Agdasima, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const txt = ping.label.toUpperCase();
+      const tw = Math.max(36, ctx.measureText(txt).width + 10);
+      ctx.fillStyle = 'rgba(10, 7, 6, 0.92)';
+      ctx.fillRect(-tw * 0.5, -22, tw, 13);
+      ctx.strokeStyle = ping.color;
+      ctx.lineWidth = 1.3;
+      ctx.strokeRect(-tw * 0.5, -22, tw, 13);
+      ctx.fillStyle = '#f5efe6';
+      ctx.fillText(txt, 0, -15.3);
+      ctx.restore();
+    }
+  }
+
   // 8. Gritty BO2 dark vignette + Compass Rose + Blueprint Scale Footer
   const vig = ctx.createRadialGradient(
     width * 0.5,

@@ -1,5 +1,6 @@
 import { TILE_SIZE, TileType, isSolidForBullets } from '../prisonMap';
 import {
+  ExplosiveBarrelEntity,
   FireSource,
   HitscanTracer,
   MuzzleFlashFx,
@@ -13,6 +14,7 @@ export interface BallisticsWorld {
   grid: readonly (readonly TileType[])[];
   fires: readonly FireSource[];
   zombies: readonly Zombie[];
+  explosiveBarrels?: readonly ExplosiveBarrelEntity[];
 }
 
 export interface HitscanShotParams {
@@ -226,6 +228,41 @@ function raycastBarrels(
   return bestDist;
 }
 
+function raycastExplosiveBarrels(
+  barrels: readonly ExplosiveBarrelEntity[] | undefined,
+  originX: number,
+  originY: number,
+  dx: number,
+  dy: number,
+  maxDist: number
+): { dist: number; id: string } | null {
+  if (!barrels || barrels.length === 0) return null;
+  let best: { dist: number; id: string } | null = null;
+
+  for (let i = 0; i < barrels.length; i++) {
+    const b = barrels[i];
+    if (b.state === 'EXPLODED') continue;
+
+    const fx = originX - b.x;
+    const fy = originY - b.y;
+    const bDot = fx * dx + fy * dy;
+    const c = fx * fx + fy * fy - b.radius * b.radius;
+    const disc = bDot * bDot - c;
+    if (disc < 0) continue;
+
+    const sqrtDisc = Math.sqrt(disc);
+    const tExit = -bDot + sqrtDisc;
+    if (tExit < 0) continue;
+
+    const tEnter = Math.max(0, -bDot - sqrtDisc);
+    if (tEnter <= maxDist && (best === null || tEnter < best.dist)) {
+      best = { dist: tEnter, id: b.id };
+    }
+  }
+
+  return best;
+}
+
 interface ZombieRayHit {
   zombieId: number;
   distance: number;
@@ -358,12 +395,27 @@ export function resolveHitscanShot(
   );
 
   let stopDist = wallHitDist;
-  let stopKind: 'WALL' | 'BARREL' | 'MAX_RANGE' =
+  let stopKind: 'WALL' | 'BARREL' | 'EXPLOSIVE_BARREL' | 'MAX_RANGE' =
     wallHitDist < maxRange ? 'WALL' : 'MAX_RANGE';
+  let stopExplosiveBarrelId: string | undefined;
 
   if (barrelHitDist !== null && barrelHitDist <= stopDist) {
     stopDist = barrelHitDist;
     stopKind = 'BARREL';
+  }
+
+  const expBarrelHit = raycastExplosiveBarrels(
+    world.explosiveBarrels,
+    originX,
+    originY,
+    dx,
+    dy,
+    stopDist
+  );
+  if (expBarrelHit !== null && expBarrelHit.dist <= stopDist) {
+    stopDist = expBarrelHit.dist;
+    stopKind = 'EXPLOSIVE_BARREL';
+    stopExplosiveBarrelId = expBarrelHit.id;
   }
 
   // Exact ray-circle intersections against all living zombies up to stopDist
@@ -432,6 +484,7 @@ export function resolveHitscanShot(
       x: endX,
       y: endY,
       distance: stopDist,
+      explosiveBarrelId: stopExplosiveBarrelId,
     });
   }
 

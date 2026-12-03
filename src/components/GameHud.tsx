@@ -12,9 +12,14 @@ import {
   RoundAnimPhase,
   WeaponId,
 } from '../game/types';
+import { ELEMENTAL_MOD_META } from '../game/systems/packAPunch';
 import { WEAPONS, getEffectiveWeaponSpec } from '../game/weapons';
 import { BlueprintMapOverlay } from './BlueprintMapOverlay';
 import { WeaponSilhouette } from './WeaponSilhouette';
+import perkElectricCherryImg from '../assets/images/perk_electric_cherry_1796300045780.jpg';
+import perkPhdFlopperImg from '../assets/images/perk_phd_flopper_1796300047202.jpg';
+import iconMonkeyBombImg from '../assets/images/icon_monkey_bomb_1796300049597.jpg';
+import puEmptyPerkBottleImg from '../assets/images/pu_empty_perk_bottle_1796300047549.jpg';
 
 interface GameHudProps {
   hud: HudSnapshot;
@@ -81,6 +86,22 @@ const PERK_META: Record<PerkId, PerkMeta> = {
     textColor: '#fef08a',
     glowRgba: 'rgba(250, 204, 21, 0.35)',
   },
+  ELECTRIC_CHERRY: {
+    name: 'Electric Cherry',
+    shortTag: 'CHRY',
+    iconPath: perkElectricCherryImg,
+    borderColor: '#38bdf8',
+    textColor: '#bae6fd',
+    glowRgba: 'rgba(56, 189, 248, 0.42)',
+  },
+  PHD_FLOPPER: {
+    name: 'PhD Flopper',
+    shortTag: 'PHD',
+    iconPath: perkPhdFlopperImg,
+    borderColor: '#c084fc',
+    textColor: '#f3e8ff',
+    glowRgba: 'rgba(192, 132, 252, 0.42)',
+  },
 };
 
 interface PowerUpMeta {
@@ -126,6 +147,12 @@ const POWERUP_META: Record<PowerUpKind, PowerUpMeta> = {
     iconPath: '/assets/lockdown/icons/pu_fire_sale.png',
     accentColor: '#f26419',
     glowRgba: 'rgba(242, 100, 25, 0.38)',
+  },
+  EMPTY_PERK_BOTTLE: {
+    label: '+1 Perk Slot',
+    iconPath: puEmptyPerkBottleImg,
+    accentColor: '#f4b942',
+    glowRgba: 'rgba(244, 185, 66, 0.44)',
   },
 };
 
@@ -247,6 +274,31 @@ function PerkIconGlyph({ perkId, color }: { perkId: PerkId; color: string }) {
       </svg>
     );
   }
+  if (perkId === 'ELECTRIC_CHERRY') {
+    return (
+      <svg viewBox="0 0 20 20" className="w-5 h-5" fill="none" aria-hidden="true">
+        <path
+          d="M11.5 2L5 10.5H9.8L8.2 18L15.2 9.2H10.4L11.5 2Z"
+          fill={color}
+          stroke="#070505"
+          strokeWidth="1.1"
+          strokeLinejoin="round"
+        />
+        <circle cx="14.5" cy="14.8" r="2.6" fill="#ef4444" stroke="#070505" strokeWidth="0.9" />
+      </svg>
+    );
+  }
+  if (perkId === 'PHD_FLOPPER') {
+    return (
+      <svg viewBox="0 0 20 20" className="w-5 h-5" fill="none" aria-hidden="true">
+        <circle cx="10" cy="10" r="6.8" stroke={color} strokeWidth="1.5" />
+        <path d="M10 10L6.2 4.5A6.5 6.5 0 0 1 13.8 4.5Z" fill={color} />
+        <path d="M10 10L4 13.4A6.5 6.5 0 0 0 10 16.5Z" fill={color} />
+        <path d="M10 10L16 13.4A6.5 6.5 0 0 1 10 16.5Z" fill={color} />
+        <circle cx="10" cy="10" r="1.9" fill="#070505" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 20 20" className="w-5 h-5" fill="none" aria-hidden="true">
       <path
@@ -313,6 +365,21 @@ function PowerUpGlyph({ kind, color }: { kind: PowerUpKind; color: string }) {
       </svg>
     );
   }
+  if (kind === 'EMPTY_PERK_BOTTLE') {
+    return (
+      <svg viewBox="0 0 20 20" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
+        <path
+          d="M8 2.5H12V5.5L14 8.5V16.5C14 17.1 13.5 17.5 12.9 17.5H7.1C6.5 17.5 6 17.1 6 16.5V8.5L8 5.5V2.5Z"
+          fill={color}
+          stroke="#070505"
+          strokeWidth="1.2"
+          strokeLinejoin="round"
+        />
+        <line x1="7.5" y1="12" x2="12.5" y2="12" stroke="#070505" strokeWidth="1.2" />
+        <line x1="10" y1="9.5" x2="10" y2="14.5" stroke="#070505" strokeWidth="1.2" />
+      </svg>
+    );
+  }
   return (
     <svg viewBox="0 0 20 20" className="w-5 h-5 shrink-0" fill="none" aria-hidden="true">
       <circle cx="10" cy="10" r="6" fill={color} stroke="#070505" strokeWidth="1.2" />
@@ -354,8 +421,13 @@ function PerkMedallion({ perkId }: { perkId: PerkId }) {
             <img
               src={meta.iconPath}
               alt={meta.name}
+              referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
-              className="w-7 h-7 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)] select-none"
+              className={`w-7 h-7 drop-shadow-[0_2px_3px_rgba(0,0,0,0.95)] select-none ${
+                perkId === 'ELECTRIC_CHERRY' || perkId === 'PHD_FLOPPER'
+                  ? 'object-cover rounded-[2px]'
+                  : 'object-contain'
+              }`}
               draggable={false}
             />
           ) : (
@@ -375,14 +447,31 @@ function PerkMedallion({ perkId }: { perkId: PerkId }) {
   );
 }
 
-function PerkBadges({ perks }: { perks: PerkId[] }) {
-  if (perks.length === 0) return null;
+function PerkBadges({ perks, maxPerkSlots }: { perks: PerkId[]; maxPerkSlots: number }) {
+  if (perks.length === 0 && maxPerkSlots <= 4) return null;
+  const isCapped = perks.length >= maxPerkSlots;
+  const isExpanded = maxPerkSlots > 4;
 
   return (
     <div className="flex items-center justify-center gap-2 pt-0.5" aria-label="Active perks">
       {perks.map((perkId) => (
         <PerkMedallion key={perkId} perkId={perkId} />
       ))}
+      <div
+        title={`Perk Slots (${perks.length} of ${maxPerkSlots} active — Wardens drop +1 Empty Perk Bottles)`}
+        className="flex flex-col items-start pl-1 select-none bo2-hud-shadow"
+      >
+        <span className="font-bo2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#b8a99a] leading-none">
+          PERKS
+        </span>
+        <span
+          className={`font-mono-num text-sm font-bold leading-none mt-0.5 ${
+            isExpanded ? 'text-[#f4b942]' : isCapped ? 'text-[#f26419]' : 'text-[#f0e8dd]'
+          }`}
+        >
+          {perks.length}/{maxPerkSlots}
+        </span>
+      </div>
     </div>
   );
 }
@@ -405,11 +494,12 @@ function PowerUpMedallion({ powerUp }: { powerUp: ActivePowerUp }) {
       }}
     >
       <div className="flex items-center gap-2">
-        <div className="w-6 h-6 flex items-center justify-center bg-[#080606] border border-[#2d221d] shrink-0">
+        <div className="w-6 h-6 flex items-center justify-center bg-[#080606] border border-[#2d221d] shrink-0 overflow-hidden">
           {!imgFailed ? (
             <img
               src={meta.iconPath}
               alt={meta.label}
+              referrerPolicy="no-referrer"
               onError={() => setImgFailed(true)}
               className="w-5 h-5 object-contain select-none"
               draggable={false}
@@ -541,17 +631,50 @@ function EquipmentIconsRow({
   grenades,
   cookRatio,
   cookUrgent,
+  monkeyBombs,
+  monkeyBombsUnlocked,
   stamina,
 }: {
   grenades: number;
   cookRatio: number;
   cookUrgent: boolean;
+  monkeyBombs: number;
+  monkeyBombsUnlocked: boolean;
   stamina: number;
 }) {
+  const [monkeyImgFailed, setMonkeyImgFailed] = useState(false);
   const isExhausted = stamina < 0.2;
 
   return (
     <div className="flex items-center justify-end gap-3 mt-1.5" aria-label="Equipment status">
+      {/* 0. Monkey Bomb icon when unlocked from Mystery Box */}
+      {monkeyBombsUnlocked && (
+        <div
+          className={`flex items-center justify-center ${
+            monkeyBombs > 0 ? 'opacity-100' : 'opacity-30 grayscale'
+          }`}
+          title="Monkey Bomb Decoy (Q)"
+        >
+          {!monkeyImgFailed ? (
+            <img
+              src={iconMonkeyBombImg}
+              alt="Monkey Bomb"
+              referrerPolicy="no-referrer"
+              onError={() => setMonkeyImgFailed(true)}
+              className="w-5 h-5 object-cover border border-[#f4b942]/80 shadow-[1px_2px_0_#070505] select-none"
+              draggable={false}
+            />
+          ) : (
+            <svg viewBox="0 0 20 20" className="w-4.5 h-4.5 text-[#f4b942] drop-shadow-[1px_2px_0_#070505]" fill="none" aria-hidden="true">
+              <circle cx="10" cy="10" r="6" fill="currentColor" stroke="#070505" strokeWidth="1.2" />
+              <circle cx="8" cy="9" r="1.1" fill="#070505" />
+              <circle cx="12" cy="9" r="1.1" fill="#070505" />
+              <path d="M7.5 13H12.5" stroke="#070505" strokeWidth="1.3" strokeLinecap="round" />
+            </svg>
+          )}
+        </div>
+      )}
+
       {/* 1. Frag Grenade white silhouette */}
       <div
         className={`flex items-center justify-center ${
@@ -908,6 +1031,7 @@ export function GameHud({
       : null;
 
   const activePerks = hud.activePerks ?? [];
+  const maxPerkSlots = hud.maxPerkSlots ?? 4;
   const activePowerUps = hud.activePowerUps ?? [];
   const isDogRound = hud.waveType === 'DOG_ROUND';
   const powerOn = Boolean(hud.powerOn);
@@ -921,6 +1045,15 @@ export function GameHud({
   const stamina = Math.max(0, Math.min(1, hud.stamina ?? 1));
   const grenades = hud.grenades ?? 0;
   const maxGrenades = hud.maxGrenades ?? 4;
+  const monkeyBombs = hud.monkeyBombs ?? 0;
+  const maxMonkeyBombs = hud.maxMonkeyBombs ?? 3;
+  const monkeyBombsUnlocked = Boolean(hud.monkeyBombsUnlocked);
+  const activeAmmoMod = isActivePap ? (hud.activeAmmoMod ?? activeState?.ammoMod ?? null) : null;
+  const activeAmmoModMeta = activeAmmoMod ? ELEMENTAL_MOD_META[activeAmmoMod] : null;
+  const ammoModReadyRatio = Math.max(0, Math.min(1, hud.ammoModReadyRatio ?? 1));
+  const brownoutActive = Boolean(hud.brownoutActive);
+  const brownoutWarning = Boolean(hud.brownoutWarning);
+  const brownoutRemaining = Math.max(0, Math.ceil(hud.brownoutRemaining ?? 0));
   const cookRatio = Math.max(0, Math.min(1, hud.grenadeCookRatio ?? 0));
   const cookUrgent = cookRatio > 0.65;
   const nukeFlashAlpha = Math.max(0, Math.min(1, hud.nukeFlashAlpha ?? 0));
@@ -1030,6 +1163,29 @@ export function GameHud({
         )}
 
         <BossHealthBars bosses={activeBosses} />
+
+        {(brownoutActive || brownoutWarning) && (
+          <div
+            aria-live="assertive"
+            className={`px-4 py-1.5 bg-[#120808]/92 border-2 border-[#070505] border-l-4 shadow-[4px_4px_0_#070505] text-center ${
+              brownoutActive
+                ? 'border-l-[#ef4444] bo2-blood-pulse'
+                : 'border-l-[#f4b942] bo2-cook-alert'
+            }`}
+          >
+            <div className="font-bo2 text-xs sm:text-sm font-bold uppercase tracking-[0.16em] leading-none flex items-center justify-center gap-2">
+              <span className={brownoutActive ? 'text-[#ef4444]' : 'text-[#f4b942]'}>
+                {brownoutActive ? 'GENERATOR BROWNOUT' : 'GENERATOR OVERLOAD'}
+              </span>
+              <span aria-hidden="true" className="text-[#6b5c52]">
+                ·
+              </span>
+              <span className="font-mono-num text-[#f0e8dd]">
+                {brownoutActive ? `${brownoutRemaining}S` : 'SURGE IMMINENT'}
+              </span>
+            </div>
+          </div>
+        )}
 
         {(hud.escapeQuest?.stage === 'HOLDOUT' || hud.escapeQuest?.stage === 'EXTRACT_READY') && (
           <div
@@ -1523,7 +1679,7 @@ export function GameHud({
               </button>
             ) : (
               <span className="font-bo2 text-xs font-bold uppercase tracking-[0.16em] text-[#b5a89a] bo2-hud-shadow whitespace-nowrap select-none mr-1">
-                [TAB] MAP
+                [TAB] MAP · [C] PING
               </span>
             )}
             <button
@@ -1807,7 +1963,7 @@ export function GameHud({
               </div>
             )}
 
-            {!touchControlsActive && <PerkBadges perks={activePerks} />}
+            {!touchControlsActive && <PerkBadges perks={activePerks} maxPerkSlots={maxPerkSlots} />}
           </div>
 
           {/* Bottom-Right: Individual Bullet Pips · White Equipment Icons · Smoked Dark Weapon Plate */}
@@ -1825,6 +1981,8 @@ export function GameHud({
                 grenades={grenades}
                 cookRatio={cookRatio}
                 cookUrgent={cookUrgent}
+                monkeyBombs={monkeyBombs}
+                monkeyBombsUnlocked={monkeyBombsUnlocked}
                 stamina={stamina}
               />
             </div>
@@ -1858,9 +2016,19 @@ export function GameHud({
                         PAP
                       </span>
                     )}
-                    <span className="text-[11px] font-bo2 tracking-[0.1em] uppercase text-[#a8988c] truncate">
-                      {activeSpec.caliberLabel}
-                    </span>
+                    {activeAmmoModMeta ? (
+                      <span
+                        className="font-bo2 text-[11px] font-bold tracking-[0.12em] uppercase leading-none truncate"
+                        style={{ color: activeAmmoModMeta.color }}
+                      >
+                        {activeAmmoModMeta.shortLabel}
+                        {ammoModReadyRatio >= 0.99 ? ' · READY' : ''}
+                      </span>
+                    ) : (
+                      <span className="text-[11px] font-bo2 tracking-[0.1em] uppercase text-[#a8988c] truncate">
+                        {activeSpec.caliberLabel}
+                      </span>
+                    )}
                   </div>
                 </div>
 
@@ -1876,6 +2044,22 @@ export function GameHud({
                   }`}
                 />
               </div>
+
+              {activeAmmoModMeta && (
+                <div className="mt-1.5 h-[3px] w-full bg-[#1a1310] border border-[#070505] overflow-hidden">
+                  <div
+                    className="h-full transition-all duration-100"
+                    style={{
+                      width: `${Math.round(ammoModReadyRatio * 100)}%`,
+                      backgroundColor: activeAmmoModMeta.color,
+                      boxShadow:
+                        ammoModReadyRatio >= 0.99
+                          ? `0 0 8px ${activeAmmoModMeta.color}`
+                          : undefined,
+                    }}
+                  />
+                </div>
+              )}
 
               {/* Middle Row: Oversized Ammo / Reserve (or Reloading Bar) | Compact Grenade Badge */}
               <div className="mt-2 flex items-end justify-between gap-2">
@@ -1929,24 +2113,44 @@ export function GameHud({
                   </div>
                 )}
 
-                <div
-                  className={`flex items-center gap-1 px-2 py-1 border border-[#070505] shrink-0 ${
-                    cookRatio > 0
-                      ? cookUrgent
-                        ? 'bg-[#5c110f] ring-1 ring-[#ef4444]'
-                        : 'bg-[#3b1c0e] ring-1 ring-[#f26419]'
-                      : grenades > 0
-                      ? 'bg-[#18120f] ring-1 ring-[#3b2820]'
-                      : 'bg-[#110c0b] ring-1 ring-[#261a15] opacity-60'
-                  }`}
-                  title="Frag Grenades (Hold G to cook)"
-                >
-                  <span className="font-mono-num text-xs font-bold text-[#f0e8dd] leading-none">
-                    {grenades}/{maxGrenades}
-                  </span>
-                  <span className="text-[10px] font-mono-num font-bold text-[#e5a93c] leading-none">
-                    G
-                  </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {monkeyBombsUnlocked && (
+                    <div
+                      className={`flex items-center gap-1 px-2 py-1 border border-[#070505] shrink-0 ${
+                        monkeyBombs > 0
+                          ? 'bg-[#21180d] ring-1 ring-[#f4b942]/75'
+                          : 'bg-[#110c0b] ring-1 ring-[#261a15] opacity-55'
+                      }`}
+                      title="Monkey Bomb Decoy (Press Q)"
+                    >
+                      <span className="font-mono-num text-xs font-bold text-[#f4b942] leading-none">
+                        {monkeyBombs}/{maxMonkeyBombs}
+                      </span>
+                      <span className="text-[10px] font-mono-num font-bold text-[#f26419] leading-none">
+                        Q
+                      </span>
+                    </div>
+                  )}
+
+                  <div
+                    className={`flex items-center gap-1 px-2 py-1 border border-[#070505] shrink-0 ${
+                      cookRatio > 0
+                        ? cookUrgent
+                          ? 'bg-[#5c110f] ring-1 ring-[#ef4444]'
+                          : 'bg-[#3b1c0e] ring-1 ring-[#f26419]'
+                        : grenades > 0
+                        ? 'bg-[#18120f] ring-1 ring-[#3b2820]'
+                        : 'bg-[#110c0b] ring-1 ring-[#261a15] opacity-60'
+                    }`}
+                    title="Frag Grenades (Hold G to cook)"
+                  >
+                    <span className="font-mono-num text-xs font-bold text-[#f0e8dd] leading-none">
+                      {grenades}/{maxGrenades}
+                    </span>
+                    <span className="text-[10px] font-mono-num font-bold text-[#e5a93c] leading-none">
+                      G
+                    </span>
+                  </div>
                 </div>
               </div>
 

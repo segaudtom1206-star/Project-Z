@@ -1,6 +1,7 @@
 import { PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef, useState } from 'react';
-import { Flame, Hand, RefreshCw, Repeat, ShieldAlert, Swords } from 'lucide-react';
+import { Flame, Hand, MapPin, RefreshCw, Repeat, ShieldAlert, Swords } from 'lucide-react';
 import { HudSnapshot } from '../game/types';
+import iconMonkeyBombImg from '../assets/images/icon_monkey_bomb_1796300049597.jpg';
 
 export interface TouchControlsOverlayProps {
   hud: HudSnapshot;
@@ -9,6 +10,8 @@ export interface TouchControlsOverlayProps {
   onReleaseAim: () => void;
   onInteractHeld: (held: boolean) => void;
   onGrenadeHeld: (held: boolean) => void;
+  onThrowMonkey?: () => void;
+  onPing?: () => void;
   onReload: () => void;
   onKnife: () => void;
   onSwapWeapon: () => void;
@@ -126,6 +129,8 @@ export function TouchControlsOverlay({
   onReleaseAim,
   onInteractHeld,
   onGrenadeHeld,
+  onThrowMonkey,
+  onPing,
   onReload,
   onKnife,
   onSwapWeapon,
@@ -146,6 +151,7 @@ export function TouchControlsOverlay({
   const [rightStick, setRightStick] = useState<FloatingStickVisual>(IDLE_FLOATING_STICK);
   const [interactPressed, setInteractPressed] = useState(false);
   const [grenadePressed, setGrenadePressed] = useState(false);
+  const [monkeyImgFailed, setMonkeyImgFailed] = useState(false);
 
   const clearAllInputs = useCallback(() => {
     leftPointerIdRef.current = null;
@@ -402,6 +408,8 @@ export function TouchControlsOverlay({
   const ammoReserve = activeWeaponState?.ammoReserve ?? 0;
   const needsReload = !hud.reloading && ammoInMag === 0 && ammoReserve > 0;
   const grenades = hud.grenades ?? 0;
+  const monkeyBombs = hud.monkeyBombs ?? 0;
+  const monkeyBombsUnlocked = Boolean(hud.monkeyBombsUnlocked);
   const cookRatio = Math.max(0, Math.min(1, hud.grenadeCookRatio ?? 0));
   const cookUrgent = cookRatio > 0.65;
 
@@ -714,6 +722,46 @@ export function TouchControlsOverlay({
           </span>
         </button>
 
+        {/* MONKEY BOMB — shown on upper-inner right arc once unlocked from Mystery Box */}
+        {monkeyBombsUnlocked && onThrowMonkey && (
+          <button
+            type="button"
+            disabled={monkeyBombs <= 0}
+            onPointerDown={(e) => {
+              if (monkeyBombs <= 0) return;
+              e.preventDefault();
+              e.stopPropagation();
+              onUnlockAudio();
+              triggerMicroHaptic(14);
+              onThrowMonkey();
+            }}
+            aria-label="Throw Monkey Bomb"
+            style={{ right: '142px', bottom: '144px' }}
+            className={`pointer-events-auto touch-zone absolute w-12 h-12 rounded-full backdrop-blur-[2px] border flex flex-col items-center justify-center shadow-[0_4px_14px_rgba(0,0,0,0.6)] active:scale-90 transition-transform ${
+              monkeyBombs > 0
+                ? 'bg-[#21180d]/85 border-[#f4b942] text-[#f4b942] cursor-pointer'
+                : 'bg-[#0d0a09]/35 border-[#f0e8dd]/10 text-[#6b5c52] opacity-40'
+            }`}
+          >
+            {!monkeyImgFailed ? (
+              <img
+                src={iconMonkeyBombImg}
+                alt=""
+                aria-hidden="true"
+                referrerPolicy="no-referrer"
+                onError={() => setMonkeyImgFailed(true)}
+                className="w-5 h-5 rounded-full object-cover border border-[#070505] select-none"
+                draggable={false}
+              />
+            ) : (
+              <span className="font-bo2 text-[10px] font-bold leading-none">MB</span>
+            )}
+            <span className="font-mono-num text-[10px] font-bold leading-none mt-0.5">
+              {monkeyBombs}
+            </span>
+          </button>
+        )}
+
         {/* SWAP — compact circle at top of arc, hidden unless player holds >1 weapon */}
         {canSwap && (
           <button
@@ -733,6 +781,36 @@ export function TouchControlsOverlay({
           </button>
         )}
       </div>
+
+      {/* LEFT-SIDE TACTICAL PING BUTTON (above left movement pocket, >=44px target) */}
+      {onPing && (
+        <div
+          className="pointer-events-none fixed z-30"
+          style={{
+            left: 'env(safe-area-inset-left, 0px)',
+            bottom: 'env(safe-area-inset-bottom, 0px)',
+          }}
+        >
+          <button
+            type="button"
+            onPointerDown={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onUnlockAudio();
+              triggerMicroHaptic(10);
+              onPing();
+            }}
+            aria-label="Tactical ping"
+            style={{ left: '16px', bottom: '136px' }}
+            className="pointer-events-auto touch-zone absolute w-11 h-11 rounded-full bg-[#0d0a09]/65 backdrop-blur-[2px] border border-[#f4b942]/55 flex flex-col items-center justify-center text-[#f4b942] shadow-[0_4px_14px_rgba(0,0,0,0.6)] active:scale-90 transition-transform cursor-pointer"
+          >
+            <MapPin className="w-4 h-4" aria-hidden="true" />
+            <span className="font-bo2 text-[8px] font-bold uppercase leading-none mt-0.5">
+              PING
+            </span>
+          </button>
+        </div>
+      )}
 
       {/* CONTEXTUAL BOTTOM-CENTER INTERACT PILL (Only visible when near an interactive object) */}
       {nearby && (

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import {
   AudioMixerSettings,
+  ComicBurstMode,
   CoOpPlayerHud,
   HudSnapshot,
   PerformanceMode,
@@ -63,10 +64,12 @@ const CONTROL_BINDINGS: readonly KeycapBinding[] = [
   { keys: 'R', action: 'Reload', detail: 'Top off magazine between waves or behind cover' },
   { keys: 'V / RIGHT CLICK', action: 'Knife Melee', detail: 'Fast close-quarters slash; kills award +130 PTS' },
   { keys: 'G (HOLD)', action: 'Cook Frag Grenade', detail: 'Time the fuse before throwing; blasts cracked brick walls' },
+  { keys: 'Q', action: 'Throw Monkey Bomb', detail: 'Mystery Box decoy (3 charges) that lures zombies before a massive blast' },
+  { keys: 'C / MIDDLE CLICK', action: 'Tactical Ping', detail: 'Place a synced world, edge-arrow & map ping for solo or Co-op callouts' },
   { keys: 'F / E', action: 'Interact & Rebuild', detail: 'Buy doors, perks & boxes; HOLD near windows to repair planks' },
   { keys: '1-2 / SCROLL', action: 'Swap Weapons', detail: 'Switch between your 2 equipped loadout slots' },
   { keys: 'TAB', action: 'Interactive Prison Map', detail: 'Toggle pause, inspect real prison layout, sector dossiers & quest markers' },
-  { keys: 'ESC', action: 'Pause', detail: 'Open tactical pause menu & live audio mixer' },
+  { keys: 'ESC', action: 'Pause', detail: 'Open tactical pause menu, comic callout toggle & live audio mixer' },
 ];
 
 export function BeginnerTutorialDialog({
@@ -220,10 +223,10 @@ export function BeginnerTutorialDialog({
 
               <div className="bg-[#181210] border-2 border-[#070505] border-l-4 border-l-[#dc2626] p-4 shadow-[3px_3px_0_#070505]">
                 <div className="font-bo2 text-lg font-bold tracking-[0.14em] uppercase text-[#ef4444]">
-                  HELLHOUNDS &amp; ROUND 20+ WARDENS
+                  HELLHOUNDS, WARDENS &amp; BROWNOUTS
                 </div>
                 <p className="text-sm text-[#dcd2c4] leading-relaxed mt-1.5">
-                  Every <span className="text-[#f4b942] font-semibold">5–6 waves</span>, fog rolls in for a <span className="text-[#f26419] font-semibold">Hellhound Dog Round</span> — survive it to earn a guaranteed <span className="text-[#f4b942] font-semibold">Max Ammo</span>. From <span className="text-[#ef4444] font-semibold">Round 20+</span>, armored Wardens slam the ground and lock down Perk/PaP machines (<span className="text-[#f4b942] font-semibold">1,000 PTS</span> to break the chains or defeat the Boss).
+                  Every <span className="text-[#f4b942] font-semibold">5–6 waves</span>, fog heralds a <span className="text-[#f26419] font-semibold">Hellhound Round</span> (guaranteed Max Ammo). Shoot <span className="text-[#ef4444] font-semibold">red Fuel Barrels</span> to ignite napalm pools, survive periodic <span className="text-[#f4b942] font-semibold">Generator Brownouts</span> in strobe-lit darkness, and defeat armored Wardens to earn guaranteed <span className="text-[#f4b942] font-semibold">Empty Perk Bottles (+1 slot up to 7/7)</span>.
                 </p>
               </div>
             </div>
@@ -233,10 +236,10 @@ export function BeginnerTutorialDialog({
             <div className="space-y-3.5">
               <div className="bg-[#181210] border-2 border-[#070505] border-l-4 border-l-[#f26419] p-3.5 shadow-[3px_3px_0_#070505]">
                 <div className="font-bo2 text-base font-bold tracking-[0.14em] uppercase text-[#f26419]">
-                  MAIN POWER SWITCH · GENERATOR SUBLEVEL
+                  MAIN POWER SWITCH &amp; 4-PERK CAP (EXPANDABLE TO 7/7)
                 </div>
                 <p className="text-sm text-[#dcd2c4] mt-1 leading-snug">
-                  Unlock doors toward the <span className="text-[#f4b942] font-semibold">Generator Sublevel</span> and flip the <span className="text-[#f0e8dd] font-semibold">Main Power Switch</span>. Power activates Perk-a-Cola machines (except solo Quick Revive), Electric Traps, and the Containment Vault circuits.
+                  Flip the <span className="text-[#f0e8dd] font-semibold">Main Power Switch</span> in the <span className="text-[#f4b942] font-semibold">Generator Sublevel</span> to power all 7 Perk-a-Cola machines, Electric Traps, and Containment Vault circuits. You start with a classic <span className="text-[#f4b942] font-semibold">4-perk cap</span> — slay Wardens to claim dropped <span className="text-[#f4b942] font-semibold">Empty Perk Bottles</span> and unlock up to <span className="text-[#f0e8dd] font-semibold">7/7 perks</span>.
                 </p>
               </div>
 
@@ -262,6 +265,14 @@ export function BeginnerTutorialDialog({
                     name: 'STAMIN-UP',
                     note: '2,000 PTS · Faster walk/sprint speed & extended stamina.',
                   },
+                  {
+                    name: 'ELECTRIC CHERRY',
+                    note: '2,000 PTS · Generator Sublevel — reloading unleashes shock lightning that stuns nearby zombies.',
+                  },
+                  {
+                    name: 'PHD FLOPPER',
+                    note: '2,000 PTS · Courtyard — full explosive/napalm immunity & sprint-burst shockwaves.',
+                  },
                 ].map((perk) => (
                   <div
                     key={perk.name}
@@ -278,19 +289,19 @@ export function BeginnerTutorialDialog({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <div className="bg-[#181210] border-2 border-[#070505] border-l-4 border-l-[#e5a93c] p-3.5 shadow-[3px_3px_0_#070505]">
                   <div className="font-bo2 text-base font-bold tracking-[0.14em] uppercase text-[#f4b942]">
-                    MYSTERY BOX &amp; ELECTRIC TRAPS
+                    MYSTERY BOX, MONKEY BOMBS &amp; TRAPS
                   </div>
                   <p className="text-xs sm:text-sm text-[#dcd2c4] mt-1 leading-snug">
-                    Roll the <span className="text-[#f4b942] font-semibold">Mystery Box (950 PTS)</span> for Wonder Weapons like the Ray Gun or Blundergat — pulling the <span className="text-[#ef4444] font-semibold">Teddy Bear</span> relocates it to another sector. Flip the <span className="text-[#f26419] font-semibold">2 Electric Traps (1,000 PTS)</span> to electrocute chasing trains.
+                    Roll the <span className="text-[#f4b942] font-semibold">Mystery Box (950 PTS)</span> for Wonder Weapons and <span className="text-[#f4b942] font-semibold">Monkey Bombs (Q)</span> — decoy wind-ups that lure hordes into a massive blast (refilled by Max Ammo). Flip <span className="text-[#f26419] font-semibold">Electric Traps (1,000 PTS)</span> to fry pursuing trains.
                   </p>
                 </div>
 
                 <div className="bg-[#181210] border-2 border-[#070505] border-l-4 border-l-[#dc2626] p-3.5 shadow-[3px_3px_0_#070505]">
                   <div className="font-bo2 text-base font-bold tracking-[0.14em] uppercase text-[#ef4444]">
-                    3 FUSES, PACK-A-PUNCH &amp; SECRET WALLS
+                    PACK-A-PUNCH &amp; DOUBLE PAP MODS
                   </div>
                   <p className="text-xs sm:text-sm text-[#dcd2c4] mt-1 leading-snug">
-                    Collect <span className="text-[#f4b942] font-semibold">3 Power Coil Fuses</span> across the prison to unseal the <span className="text-[#f4b942] font-semibold">Containment Pack-a-Punch Vault (5,000 PTS upgrade)</span>. Throw <span className="text-[#f26419] font-semibold">Frag Grenades / Explosives</span> at <span className="text-[#f0e8dd] font-semibold">Cracked Brick Walls</span> to breach hidden weapon caches!
+                    Collect <span className="text-[#f4b942] font-semibold">3 Fuses</span> to open the <span className="text-[#f4b942] font-semibold">Pack-a-Punch Vault (5,000 PTS)</span>. Re-Pack upgraded guns for <span className="text-[#e879f9] font-semibold">2,500 PTS</span> to infuse Elemental Ammo Mods: <span className="text-[#38bdf8] font-semibold">Dead Wire</span>, <span className="text-[#f97316] font-semibold">Blast Furnace</span>, <span className="text-[#67e8f9] font-semibold">Cryo Freeze</span>, or <span className="text-[#a3e635] font-semibold">Brain Rot</span>.
                   </p>
                 </div>
               </div>
@@ -323,7 +334,7 @@ export function BeginnerTutorialDialog({
                   {
                     step: 'STEP 04',
                     title: 'COURTYARD HOLDOUT & EXTRACTION',
-                    desc: 'Trigger the Courtyard Extraction Pad and survive the 75-second Holdout until the rescue chopper arrives — escape or Continue Endless (All 5 Perks Free)!',
+                    desc: 'Trigger the Courtyard Extraction Pad and survive the 75-second Holdout until the rescue chopper arrives — escape or Continue Endless (All 7 Perks Free)!',
                   },
                 ].map((item) => (
                   <div
@@ -428,6 +439,8 @@ interface GameModalsProps {
   onChangeTouchControlsMode?: (mode: TouchControlsMode) => void;
   performanceMode?: PerformanceMode;
   onChangePerformanceMode?: (mode: PerformanceMode) => void;
+  comicBurstMode?: ComicBurstMode;
+  onChangeComicBurstMode?: (mode: ComicBurstMode) => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
   onResume: () => void;
@@ -452,6 +465,12 @@ const PERF_MODE_OPTIONS: readonly { id: PerformanceMode; label: string }[] = [
   { id: 'AUTO', label: 'AUTO' },
   { id: 'HIGH', label: 'HIGH' },
   { id: 'MOBILE_PERF', label: 'MOBILE PERF' },
+];
+
+const COMIC_BURST_OPTIONS: readonly { id: ComicBurstMode; label: string }[] = [
+  { id: 'FULL', label: 'FULL' },
+  { id: 'PEAK', label: 'PEAK' },
+  { id: 'OFF', label: 'OFF' },
 ];
 
 const DEFAULT_MIXER: AudioMixerSettings = {
@@ -483,6 +502,8 @@ export function GameModals({
   onChangeTouchControlsMode,
   performanceMode = 'AUTO',
   onChangePerformanceMode,
+  comicBurstMode = 'FULL',
+  onChangeComicBurstMode,
   isFullscreen = false,
   onToggleFullscreen,
   onResume,
@@ -751,6 +772,35 @@ export function GameModals({
                     </div>
                   </div>
 
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bo2 text-xs sm:text-sm font-bold tracking-[0.14em] uppercase text-[#d4c8be]">
+                      Comic Impact Callouts
+                    </span>
+                    <div className="inline-flex border border-[#070505] bg-[#0c0807]">
+                      {COMIC_BURST_OPTIONS.map((opt) => {
+                        const active = comicBurstMode === opt.id;
+                        return (
+                          <button
+                            key={opt.id}
+                            type="button"
+                            onMouseEnter={() => onUiHover?.()}
+                            onClick={() => {
+                              onUiClick?.();
+                              onChangeComicBurstMode?.(opt.id);
+                            }}
+                            className={`px-2.5 py-1 font-bo2 text-xs font-bold uppercase tracking-[0.12em] transition-colors cursor-pointer ${
+                              active
+                                ? 'bg-[#cc1f1a] text-[#fff8ee]'
+                                : 'text-[#b5a599] hover:text-white hover:bg-[#1e1512]'
+                            }`}
+                          >
+                            {opt.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+
                   {onToggleFullscreen && (
                     <div className="pt-1 border-t border-[#2b1e19] flex items-center justify-between gap-2">
                       <span className="font-bo2 text-xs sm:text-sm font-bold tracking-[0.14em] uppercase text-[#d4c8be]">
@@ -778,7 +828,7 @@ export function GameModals({
 
             {/* Footer: Full Controls Legend */}
             <div className="px-6 py-3.5 bg-[#0c0807]/90 border-t border-[#2b1e19] text-xs font-bo2 tracking-[0.1em] uppercase text-[#b5a599] leading-relaxed">
-              WASD / ZQSD Move · Shift Sprint · V/RMB Knife · G Frag · R Reload · 1-2 Weapons · F/E Interact · Tab Tactical Map · Esc Resume · M Mute
+              WASD / ZQSD Move · Shift Sprint · V/RMB Knife · G Frag · Q Monkey · C/MMB Ping · R Reload · 1-2 Weapons · F/E Interact · Tab Map · Esc Resume
             </div>
           </div>
         </div>
@@ -921,7 +971,7 @@ export function GameModals({
                 className="bo2-menu-btn w-full flex items-center justify-center gap-2.5 py-3.5 px-6 font-bo2 text-xl sm:text-2xl font-bold tracking-[0.14em] uppercase bg-gradient-to-r from-[#b45309] via-[#e5a93c] to-[#f26419] hover:from-[#d97706] hover:via-[#f4b942] hover:to-[#f26419] text-[#070505] border-2 border-[#070505] border-l-4 border-l-[#fff8f0] ring-1 ring-[#f4b942]/80 shadow-[4px_4px_0_#070505,0_0_26px_rgba(244,185,66,0.42)] transition-all whitespace-nowrap cursor-pointer"
               >
                 <Play className="w-5 h-5 fill-current" aria-hidden="true" />
-                <span>CONTINUE ENDLESS (ALL 5 PERKS + 5,000 PTS)</span>
+                <span>CONTINUE ENDLESS (ALL 7 PERKS + 5,000 PTS)</span>
               </button>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">

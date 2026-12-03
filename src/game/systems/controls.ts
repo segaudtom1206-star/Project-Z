@@ -104,6 +104,10 @@ export function handleKeyDownCode(
     case 'KeyG':
       buf.grenadeArmed = true;
       return null;
+    case 'KeyQ':
+      return enqueueAction(buf, 'MONKEY_THROW');
+    case 'KeyC':
+      return enqueueAction(buf, 'PING');
     case 'Tab':
       return enqueueAction(buf, 'TOGGLE_MAP');
     case 'Digit1':
@@ -128,13 +132,19 @@ export function handleKeyUpCode(buf: ControlsBuffer, code: string): void {
   buf.keysHeld.delete(code);
 }
 
-/** Updates primary firing (button 0) and right-click knife (button 2) during PLAYING phase. */
+/** Updates primary firing (button 0), middle-click ping (button 1), and right-click knife (button 2) during PLAYING phase. */
 export function handleMouseButton(
   buf: ControlsBuffer,
   button: number,
   pressed: boolean,
   phase: GamePhase
 ): void {
+  if (button === 1) {
+    if (pressed && phase === 'PLAYING') {
+      enqueueAction(buf, 'PING');
+    }
+    return;
+  }
   if (button === 2) {
     if (pressed && phase === 'PLAYING') {
       enqueueAction(buf, 'KNIFE');

@@ -8,6 +8,7 @@ import { TouchControlsOverlay } from './components/TouchControlsOverlay';
 import { IronblockEngine } from './game/engine';
 import {
   AudioMixerSettings,
+  ComicBurstMode,
   CoOpLobbyState,
   HudSnapshot,
   PerformanceMode,
@@ -187,6 +188,17 @@ const INITIAL_HUD: HudSnapshot = {
   isSpectating: false,
   spectatingTargetName: null,
   bleedoutRatio: 0,
+  maxPerkSlots: 4,
+  monkeyBombs: 0,
+  maxMonkeyBombs: 3,
+  monkeyBombsUnlocked: false,
+  activeAmmoMod: null,
+  ammoModReadyRatio: 1,
+  brownoutActive: false,
+  brownoutRemaining: 0,
+  brownoutWarning: false,
+  comicBurstMode: 'FULL',
+  activePings: [],
 };
 
 export default function App() {
@@ -432,6 +444,18 @@ export default function App() {
     engineRef.current?.triggerVirtualAction('WEAPON_NEXT');
   }, []);
 
+  const handleVirtualMonkey = useCallback(() => {
+    engineRef.current?.triggerVirtualAction('MONKEY_THROW');
+  }, []);
+
+  const handleVirtualPing = useCallback(() => {
+    engineRef.current?.triggerVirtualAction('PING');
+  }, []);
+
+  const handleChangeComicBurstMode = useCallback((mode: ComicBurstMode) => {
+    engineRef.current?.setComicBurstMode(mode);
+  }, []);
+
   const handleCycleSpectate = useCallback(() => {
     engineRef.current?.cycleSpectateTarget();
   }, []);
@@ -494,9 +518,13 @@ export default function App() {
     <main className="relative w-full h-[100dvh] overflow-hidden bg-[#080606]">
       {/* Isolated full-viewport game canvas container */}
       <div
-        className={`w-full h-full ${hud.phase === 'PLAYING' && !hud.mapOpen ? 'game-crosshair' : ''} ${
-          touchControlsActive ? 'touch-zone' : ''
-        }`}
+        className={`w-full h-full ${
+          hud.phase === 'PLAYING' && !hud.mapOpen
+            ? touchControlsActive
+              ? 'game-crosshair'
+              : 'cursor-none'
+            : ''
+        } ${touchControlsActive ? 'touch-zone' : ''}`}
       >
         <canvas ref={canvasRef} className="block w-full h-full" />
       </div>
@@ -551,6 +579,8 @@ export default function App() {
           onReleaseAim={handleReleaseVirtualAim}
           onInteractHeld={handleVirtualInteractHeld}
           onGrenadeHeld={handleVirtualGrenadeHeld}
+          onThrowMonkey={handleVirtualMonkey}
+          onPing={handleVirtualPing}
           onReload={handleVirtualReload}
           onKnife={handleVirtualKnife}
           onSwapWeapon={handleVirtualSwapWeapon}
@@ -565,6 +595,8 @@ export default function App() {
         onChangeTouchControlsMode={setTouchControlsMode}
         performanceMode={performanceMode}
         onChangePerformanceMode={setPerformanceMode}
+        comicBurstMode={hud.comicBurstMode ?? 'FULL'}
+        onChangeComicBurstMode={handleChangeComicBurstMode}
         isFullscreen={isFullscreen}
         onToggleFullscreen={() => {
           void handleToggleFullscreen();
